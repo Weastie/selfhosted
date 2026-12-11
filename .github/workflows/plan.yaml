@@ -27,8 +27,8 @@ jobs:
           role-to-assume: arn:aws:iam::087886048731:role/github-actions-plan
           aws-region: us-east-1
 
-      - name: tofu plan
-        working-directory: tofu
+      - name: tofu plan (cloud)
+        working-directory: tofu/cloud
         env:
           NAMECHEAP_API_KEY: ${{ secrets.NAMECHEAP_API_KEY }}
         run: |
@@ -36,7 +36,23 @@ jobs:
           tofu init -input=false -no-color
           tofu plan -input=false -no-color | tee plan.txt
           {
-            echo '## tofu plan'
+            echo '## tofu plan (cloud)'
+            echo '```'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: tofu plan (proxmox)
+        working-directory: tofu/proxmox
+        env:
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN_RO }}
+        run: |
+          set -o pipefail
+          tofu init -input=false -no-color
+          # -lock=false: the plan role is read-only and can't write the lock file
+          tofu plan -input=false -no-color -lock=false | tee plan.txt
+          {
+            echo '## tofu plan (proxmox)'
             echo '```'
             cat plan.txt
             echo '```'

@@ -1,8 +1,9 @@
-# Proxmox homelab. Kept separate from ../ (AWS, Namecheap) so they don't share
+# Proxmox homelab. Kept separate from ../cloud (AWS, Namecheap) so they don't share
 # state or credentials.
 #
-# Apply from your own machine only, not CI: the GitHub runner lives in here, and
-# a CI apply that touched it would pull the floor out from under its own job.
+# CI applies this on merge to main (.github/workflows/apply.yaml), but excludes
+# the GitHub runner container: an apply that touched it could kill its own job.
+# Apply changes to the runner from your own machine.
 #
 # Credentials: export PROXMOX_VE_API_TOKEN='root@pam!<token-id>=<secret>'
 
@@ -11,6 +12,8 @@ terraform {
     bucket = "terraform-state-087886048731-us-east-1-an"
     key    = "proxmox"
     region = "us-east-1"
+    # Laptop and CI can both apply now, so lock state while applying
+    use_lockfile = true
   }
 
   required_providers {
