@@ -55,17 +55,20 @@
   ansible.builtin.template:
     src: templates/aws-credentials
     dest: ~/.aws/credentials
+  diff: false  # contains secrets; keep them out of CI logs
 - name: Set root aws credentials
   ansible.builtin.template:
     src: templates/aws-credentials
     dest: ~/.aws/credentials
   become: true
+  diff: false  # contains secrets; keep them out of CI logs
 - name: Set backup script
   ansible.builtin.template:
     src: templates/restic-backup.sh
     dest: ~/restic-backup.sh
     mode: '0755'
   become: true
+  diff: false  # contains secrets; keep them out of CI logs
 - name: Set backup cron
   ansible.builtin.template:
     src: templates/restic-cron
