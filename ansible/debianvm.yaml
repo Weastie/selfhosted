@@ -1,7 +1,5 @@
 - name: Debian VM
   hosts: debianvm
-  vars_files:
-    - vars/secrets.yaml
   roles:
     - debianvm
     - listmonk
