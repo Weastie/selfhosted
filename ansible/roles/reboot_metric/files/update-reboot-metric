@@ -1,0 +1,43 @@
+#!/bin/sh
+# Managed by Ansible (roles/reboot_metric). Decides whether this machine needs
+# a reboot to run what's installed:
+#   - a newer kernel is installed than the one running, or
+#   - (Proxmox host) a VM still runs a QEMU binary that an update replaced.
+# In containers /boot is empty (they use the host's kernel), so that's never
+# true there.
+#
+#   update-reboot-metric           write node_reboot_required for Alloy
+#   update-reboot-metric --needed  exit 0 if a reboot is needed, 1 if not
+set -eu
+
+running=$(uname -r)
+newest=$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1)
+reason=none
+if [ -n "$newest" ] && [ "$newest" != "$running" ]; then
+  reason=kernel
+else
+  for pid in $(pgrep -x kvm 2>/dev/null || true); do
+    case "$(readlink "/proc/$pid/exe" 2>/dev/null || true)" in
+      *" (deleted)") reason=qemu; break ;;
+    esac
+  done
+fi
+required=0
+[ "$reason" = none ] || required=1
+
+if [ "${1:-}" = "--needed" ]; then
+  echo "reboot needed: $reason (running kernel $running, newest ${newest:-none})"
+  [ "$required" = 1 ]
+  exit
+fi
+
+dir=/var/lib/alloy-textfile
+[ -d "$dir" ] || exit 0
+tmp=$(mktemp "$dir/.reboot.XXXXXX")
+cat > "$tmp" <<METRICS
+# HELP node_reboot_required 1 if a reboot is needed to run the installed kernel (or, on Proxmox, QEMU).
+# TYPE node_reboot_required gauge
+node_reboot_required{reason="$reason",running="$running",newest="${newest:-none}"} $required
+METRICS
+chmod 0644 "$tmp"
+mv "$tmp" "$dir/reboot.prom"

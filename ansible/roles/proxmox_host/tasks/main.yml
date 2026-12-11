@@ -1,15 +1,82 @@
 ---
-# Proxmox's free package repo. The enterprise repo (needs a subscription) is
-# left disabled, as the installer set it. Without this, the kernel, QEMU and
-# Proxmox itself never get updates: only Debian's own packages do.
-- name: Add Proxmox no-subscription repository
+# Keeps the Proxmox host updated with no one involved. Runs on the host's own
+# systemd timers, so CI never needs access to the hypervisor; this role only
+# installs them (run proxmox.yaml from your laptop). Each run logs to the
+# journal (proxmox-upgrade / proxmox-reboot), which Alloy sends to Loki.
+- name: Proxmox repository
+  ansible.builtin.include_tasks: repo.yml
+
+- name: Install the upgrade and reboot units
   ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/proxmox.sources
+    dest: "/etc/systemd/system/{{ item.name }}"
     mode: '0644'
-    content: |
-      # Managed by Ansible (roles/proxmox_host)
-      Types: deb
-      URIs: http://download.proxmox.com/debian/pve
-      Suites: {{ ansible_distribution_release }}
-      Components: pve-no-subscription
-      Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+    content: "{{ item.content }}"
+  loop:
+    - name: proxmox-upgrade.service
+      content: |
+        # Managed by Ansible (roles/proxmox_host)
+        [Unit]
+        Description=Install all Proxmox and Debian updates
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        Environment=DEBIAN_FRONTEND=noninteractive
+        ExecStart=/usr/bin/apt-get update -q
+        # Keep local config files when a package ships a new version
+        ExecStart=/usr/bin/apt-get dist-upgrade -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+    - name: proxmox-upgrade.timer
+      content: |
+        # Managed by Ansible (roles/proxmox_host)
+        [Unit]
+        Description=Nightly Proxmox host upgrade
+
+        [Timer]
+        OnCalendar=*-*-* {{ proxmox_upgrade_time }}
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+    - name: proxmox-reboot.service
+      content: |
+        # Managed by Ansible (roles/proxmox_host)
+        [Unit]
+        Description=Reboot the Proxmox host if updates need it
+        # Never in the middle of an upgrade
+        After=proxmox-upgrade.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/bin/sh -c 'if /usr/local/sbin/update-reboot-metric --needed; then systemctl reboot; fi'
+    - name: proxmox-reboot.timer
+      content: |
+        # Managed by Ansible (roles/proxmox_host)
+        [Unit]
+        Description=Weekly reboot of the Proxmox host when needed
+
+        [Timer]
+        OnCalendar={{ proxmox_reboot_time }}
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: Apply unit changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the nightly upgrade
+  ansible.builtin.systemd_service:
+    name: proxmox-upgrade.timer
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Enable the weekly reboot
+  ansible.builtin.systemd_service:
+    name: proxmox-reboot.timer
+    enabled: "{{ proxmox_reboot_time | length > 0 }}"
+    state: "{{ 'started' if proxmox_reboot_time | length > 0 else 'stopped' }}"
+  ignore_errors: "{{ ansible_check_mode }}"

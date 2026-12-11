@@ -1,7 +1,7 @@
-# Installs every pending update on the Proxmox host, including Proxmox's own
-# packages (kernel, QEMU, pve-*), and optionally reboots it. The reboot also
-# shuts down and restarts every guest, so it's the reboot for the guests'
-# kernel updates too. Run from your own machine, not from CI:
+# Updates the Proxmox host right now, instead of waiting for its nightly
+# upgrade and weekly reboot (proxmox.yaml): installs every pending update,
+# including Proxmox's own packages, and optionally reboots it. The reboot also
+# shuts down and restarts every guest. Run from your own machine, not CI:
 #   ansible-playbook -i hosts patch-proxmox.yaml                 # update only
 #   ansible-playbook -i hosts patch-proxmox.yaml -e reboot=true  # and reboot
 # Everything is down for a few minutes during the reboot.
@@ -10,6 +10,11 @@
   vars:
     reboot: false
   tasks:
+    - name: Proxmox repository
+      ansible.builtin.include_role:
+        name: proxmox_host
+        tasks_from: repo.yml
+
     - name: Refresh package lists
       ansible.builtin.apt:
         update_cache: true
@@ -30,10 +35,10 @@
       ansible.builtin.apt:
         upgrade: dist
 
-    - name: Check for a newer kernel than the running one
+    - name: Check whether a reboot is needed
       ansible.builtin.shell: |
         newest=$(ls /boot/vmlinuz-* | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1)
-        [ "$newest" = "$(uname -r)" ] && echo current || echo "pending: $newest"
+        [ "$newest" = "$(uname -r)" ] && echo "kernel current ($newest)" || echo "reboot needed: kernel $newest installed, $(uname -r) running"
       register: kernel
       changed_when: false
       check_mode: false
@@ -41,7 +46,7 @@
     - name: Report reboot status
       ansible.builtin.debug:
         msg: >-
-          Kernel {{ kernel.stdout }}.
+          {{ kernel.stdout }}.
           {{ 'Rebooting now.' if reboot | bool else 'Not rebooting (pass -e reboot=true).' }}
 
     - name: Reboot the host (guests shut down and come back with it)
