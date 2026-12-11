@@ -32,6 +32,9 @@ services:
     container_name: mimir
     restart: unless-stopped
     user: "10001:10001"
+    # Mimir puts some files at relative paths (./metrics-activity.log,
+    # ./data-ruler/, ...), and / isn't writable by uid 10001
+    working_dir: /data
     command: ["-config.file=/etc/mimir/mimir.yaml", "-target=all"]
     # LAN-facing so Alloy on other hosts can push metrics
     ports:
