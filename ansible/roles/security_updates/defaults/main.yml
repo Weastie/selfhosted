@@ -1,0 +1,8 @@
+---
+# Only Debian security updates, not point releases
+security_updates_only_security: false
+
+# When package lists refresh and when the upgrade runs (systemd OnCalendar
+# times). A Docker update restarts its containers, so keep both at night.
+security_updates_refresh_time: "04:30 America/New_York"
+security_updates_upgrade_time: "05:00 America/New_York"

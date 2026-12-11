@@ -1,0 +1,11 @@
+# Configures the Proxmox host, including its automatic updates: a nightly
+# upgrade of everything and a weekly reboot when one is needed, both on the
+# host's own timers (see roles/proxmox_host). Run from your own machine, not
+# from CI: CI has no SSH access to the hypervisor, on purpose.
+#   ansible-playbook -i hosts proxmox.yaml
+# For an update and reboot right now, use patch-proxmox.yaml.
+- name: Proxmox host
+  hosts: proxmox
+  roles:
+    - proxmox_host
+    - alloy

@@ -1,0 +1,58 @@
+---
+# node_reboot_required for Alloy (and `update-reboot-metric --needed` for the
+# Proxmox auto-reboot). Updated after every dpkg run and at boot.
+# Alloy's textfile collector reads it (the alloy role creates it too)
+- name: Create Alloy textfile directory
+  ansible.builtin.file:
+    path: /var/lib/alloy-textfile
+    state: directory
+    mode: '0755'
+  become: true
+
+- name: Install reboot metric script
+  ansible.builtin.copy:
+    src: update-reboot-metric
+    dest: /usr/local/sbin/update-reboot-metric
+    mode: '0755'
+  become: true
+
+- name: Update the reboot metric after every dpkg run
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99reboot-metric
+    mode: '0644'
+    content: |
+      // Managed by Ansible (roles/reboot_metric)
+      DPkg::Post-Invoke { "if [ -x /usr/local/sbin/update-reboot-metric ]; then /usr/local/sbin/update-reboot-metric || true; fi"; };
+  become: true
+
+- name: Update the reboot metric at boot
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/reboot-metric.service
+    mode: '0644'
+    content: |
+      # Managed by Ansible (roles/reboot_metric)
+      [Unit]
+      Description=Write node_reboot_required for Alloy
+      After=local-fs.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/update-reboot-metric
+
+      [Install]
+      WantedBy=multi-user.target
+  become: true
+
+- name: Enable the boot-time reboot metric
+  ansible.builtin.systemd_service:
+    name: reboot-metric.service
+    enabled: true
+    daemon_reload: true
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Write the reboot metric now
+  ansible.builtin.command: /usr/local/sbin/update-reboot-metric
+  changed_when: false
+  become: true
+  when: not ansible_check_mode

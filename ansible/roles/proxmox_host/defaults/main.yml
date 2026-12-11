@@ -1,0 +1,10 @@
+---
+# Every night: apt dist-upgrade of everything, Proxmox's own packages included
+# (the command Proxmox documents; plain upgrade can hold packages back).
+proxmox_upgrade_time: "05:00 America/New_York"
+
+# Once a week, after that night's upgrade: reboot if a newer kernel is
+# installed or a VM still runs a replaced QEMU. The reboot shuts every guest
+# down cleanly and starts it again, so the Debian VM boots its own newest
+# kernel too. Everything is down for a few minutes. Set to "" to disable.
+proxmox_reboot_time: "Sun 05:45 America/New_York"

@@ -5,6 +5,7 @@
   roles:
     - github_runner
     - alloy
+    - security_updates
 
 - name: Let the runner SSH in for Ansible
   hosts: caddy:debianvm

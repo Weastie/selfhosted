@@ -3,7 +3,12 @@
 
 // ---------- Host metrics ----------
 
-prometheus.exporter.unix "host" { }
+prometheus.exporter.unix "host" {
+  // node_reboot_required, written by roles/security_updates
+  textfile {
+    directory = "/var/lib/alloy-textfile"
+  }
+}
 
 prometheus.scrape "host" {
   targets         = prometheus.exporter.unix.host.targets
