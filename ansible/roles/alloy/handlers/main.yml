@@ -4,3 +4,5 @@
     name: alloy
     state: restarted
   become: true
+  # Before the first real install there's no alloy service to restart
+  ignore_errors: "{{ ansible_check_mode }}"
