@@ -1,0 +1,19 @@
+---
+# Daily automatic updates from Debian's own repos (security and point
+# releases), via Debian's default unattended-upgrades policy. Packages from
+# other repos (Caddy, Grafana) aren't touched; Renovate handles those. Never
+# reboots on its own.
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Enable daily unattended upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: '0644'
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  become: true

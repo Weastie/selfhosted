@@ -1,11 +1,55 @@
 ---
 # tasks file for caddy
-- name: Install caddy, ddns
+- name: Install ddclient
   ansible.builtin.apt:
     name:
-      - caddy
       - ddclient
+      - curl  # for the health check below
     state: latest
+
+- name: Create apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+
+- name: Add Caddy apt key
+  ansible.builtin.get_url:
+    url: https://dl.cloudsmith.io/public/caddy/stable/gpg.key
+    dest: /etc/apt/keyrings/caddy-stable.asc
+    mode: '0644'
+
+- name: Add Caddy apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/caddy-stable.sources
+    mode: '0644'
+    content: |
+      Types: deb
+      URIs: https://dl.cloudsmith.io/public/caddy/stable/deb/debian
+      Suites: any-version
+      Components: main
+      Signed-By: /etc/apt/keyrings/caddy-stable.asc
+
+# The package keeps the caddy user, its home (/var/lib/caddy, where the
+# certificates are) and /etc/caddy/Caddyfile, so upgrading from Debian's
+# package needs nothing else.
+- name: Install Caddy
+  ansible.builtin.apt:
+    name: "caddy={{ caddy_version }}"
+    update_cache: true
+    cache_valid_time: 0
+    allow_change_held_packages: true
+  notify:
+    - Restart Caddy
+  # On a first --check the repo above isn't really added yet
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# So a manual `apt upgrade` doesn't move it past the pinned version
+- name: Hold Caddy at the pinned version
+  ansible.builtin.dpkg_selections:
+    name: caddy
+    selection: hold
+
 - name: Set ddclient.conf
   ansible.builtin.template:
     src: templates/ddclient.conf
@@ -13,15 +57,44 @@
   notify:
     - Restart DDclient
   diff: false  # contains secrets; keep them out of CI logs
+
 - name: Set Caddyfile
   ansible.builtin.template:
     src: templates/Caddyfile
     dest: /etc/caddy/Caddyfile
     owner: caddy
     group: caddy
+    # Checked with the installed Caddy before replacing the live file
+    validate: caddy validate --adapter caddyfile --config %s
   notify:
     - Restart Caddy
+
 - name: Create /var/www folder
   ansible.builtin.file:
     path: /var/www
     state: directory
+
+- name: Apply Caddy changes now
+  ansible.builtin.meta: flush_handlers
+
+# Through Caddy on this host (not public DNS), so it tests this Caddy:
+# TLS, the config and the proxy to the backend
+- name: Wait for the site to answer through Caddy
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --show-error
+      - --output
+      - /dev/null
+      - --write-out
+      - "%{http_code}"
+      - --resolve
+      - "{{ caddy_health_check | urlsplit('hostname') }}:443:127.0.0.1"
+      - "{{ caddy_health_check }}"
+  register: caddy_health
+  until: caddy_health.stdout | default('') == '200'
+  retries: 15
+  delay: 2
+  changed_when: false
+  when: not ansible_check_mode

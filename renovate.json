@@ -19,9 +19,10 @@
       "enabled": false
     },
     {
-      "description": "listmonk is public-facing: merge patch updates (usually fixes, often security) as soon as the plan check passes. Merging deploys it (pre-upgrade pg_dump + health check).",
+      "description": "listmonk and Caddy are public-facing: merge patch updates (usually fixes, often security) as soon as the plan check passes. Merging deploys them (listmonk: pg_dump first; both: health check after).",
       "matchPackageNames": [
-        "listmonk/listmonk"
+        "listmonk/listmonk",
+        "caddyserver/caddy"
       ],
       "matchUpdateTypes": [
         "patch"
@@ -29,9 +30,10 @@
       "automerge": true
     },
     {
-      "description": "listmonk minor updates: also automerged, but only once the release is 3 days old, as a buffer against bad or compromised releases. Majors aren't automerged and still need review.",
+      "description": "listmonk and Caddy minor updates: also automerged, but only once the release is 3 days old, as a buffer against bad or compromised releases. Majors aren't automerged and still need review.",
       "matchPackageNames": [
-        "listmonk/listmonk"
+        "listmonk/listmonk",
+        "caddyserver/caddy"
       ],
       "matchUpdateTypes": [
         "minor"
@@ -104,6 +106,19 @@
       ],
       "depNameTemplate": "ansible-core",
       "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "Caddy installed from its apt repo by Ansible",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^ansible/roles/caddy/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "caddy_version: (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "caddyserver/caddy",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
     }
   ]
 }
