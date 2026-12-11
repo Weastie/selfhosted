@@ -14,6 +14,7 @@
     dest: ~/listmonk/.env
   notify:
     - Restart
+  diff: false  # contains secrets; keep them out of CI logs
 - name: Set docker-compose.yaml
   ansible.builtin.template:
     src: files/docker-compose.yaml

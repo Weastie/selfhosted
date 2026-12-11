@@ -1,2 +1,3 @@
 ---
-# defaults file for immich
+# defaults file for listmonk
+listmonk_admin_user: weastie

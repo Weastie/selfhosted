@@ -6,3 +6,6 @@
 
 [debianvm]
 192.168.0.121 ansible_user=weastie
+
+[github_runner]
+192.168.0.162 ansible_user=root

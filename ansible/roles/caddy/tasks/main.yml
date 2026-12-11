@@ -12,6 +12,7 @@
     dest: /etc/ddclient.conf
   notify:
     - Restart DDclient
+  diff: false  # contains secrets; keep them out of CI logs
 - name: Set Caddyfile
   ansible.builtin.template:
     src: templates/Caddyfile
