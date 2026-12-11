@@ -100,8 +100,8 @@ jobs:
               marker: 'plan-output',
               title: 'Plan',
               sections: [
-                { name: 'tofu plan (cloud)', file: `${out}/cloud.txt`, outcome: process.env.CLOUD },
-                { name: 'tofu plan (proxmox)', file: `${out}/proxmox.txt`, outcome: process.env.PROXMOX },
-                { name: 'ansible --check --diff', file: `${out}/ansible.txt`, outcome: process.env.ANSIBLE },
+                { name: 'tofu plan (cloud)', kind: 'tofu', file: `${out}/cloud.txt`, outcome: process.env.CLOUD },
+                { name: 'tofu plan (proxmox)', kind: 'tofu', file: `${out}/proxmox.txt`, outcome: process.env.PROXMOX },
+                { name: 'ansible --check --diff', kind: 'ansible', file: `${out}/ansible.txt`, outcome: process.env.ANSIBLE },
               ],
             });

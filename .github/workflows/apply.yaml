@@ -76,6 +76,6 @@ jobs:
               marker: 'apply-proxmox-output',
               title: 'Apply: Proxmox',
               sections: [
-                { name: 'tofu apply (proxmox)', file: `${process.env.OUT}/proxmox.txt`, outcome: process.env.PROXMOX },
+                { name: 'tofu apply (proxmox)', kind: 'tofu', file: `${process.env.OUT}/proxmox.txt`, outcome: process.env.PROXMOX },
               ],
             });

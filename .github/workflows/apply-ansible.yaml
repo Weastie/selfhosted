@@ -74,6 +74,6 @@ jobs:
               marker: 'apply-ansible-output',
               title: 'Apply: Ansible',
               sections: [
-                { name: 'ansible-playbook', file: `${process.env.OUT}/ansible.txt`, outcome: process.env.ANSIBLE },
+                { name: 'ansible-playbook', kind: 'ansible', file: `${process.env.OUT}/ansible.txt`, outcome: process.env.ANSIBLE },
               ],
             });
