@@ -1,0 +1,22 @@
+---
+# Compose project and config files
+monitoring_dir: ~/monitoring
+# Mimir and Loki data. Excluded from restic (see debianvm role): it's large,
+# churns constantly, and can be rebuilt.
+monitoring_data_dir: /data/monitoring
+# Grafana's own database (users, any dashboards made in the UI). Backed up.
+grafana_data_dir: /data/grafana
+
+grafana_admin_user: weastie
+
+# Proxmox host the pve-exporter reads from, with the read-only API token
+proxmox_api_host: "{{ groups['proxmox'][0] }}"
+
+# Dashboards from grafana.com, pinned to a revision
+grafana_dashboards:
+  - name: node-exporter-full
+    id: 1860
+    revision: 46
+  - name: proxmox
+    id: 10347
+    revision: 5

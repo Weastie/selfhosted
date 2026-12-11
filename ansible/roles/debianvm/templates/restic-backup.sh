@@ -23,7 +23,8 @@ fi
 # 2. Run the incremental backup
 restic backup "$BACKUP_PATH" \
   --tag cron \
-  --exclude-caches
+  --exclude-caches \
+  --exclude /data/monitoring  # Mimir/Loki data: large, churns, rebuildable
 
 # 3. Apply retention policy (Prune old snapshots)
 # Keeps 7 daily, 4 weekly, and 12 monthly snapshots automatically

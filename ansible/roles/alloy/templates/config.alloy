@@ -1,0 +1,126 @@
+// Managed by Ansible (roles/alloy). Sends this host's metrics to Mimir and
+// its logs to Loki on {{ alloy_monitoring_host }}.
+
+// ---------- Host metrics ----------
+
+prometheus.exporter.unix "host" { }
+
+prometheus.scrape "host" {
+  targets         = prometheus.exporter.unix.host.targets
+  job_name        = "node"
+  scrape_interval = "15s"
+  forward_to      = [prometheus.relabel.instance.receiver]
+}
+
+// Friendly instance name instead of 127.0.0.1:12345
+prometheus.relabel "instance" {
+  rule {
+    target_label = "instance"
+    replacement  = "{{ alloy_instance }}"
+  }
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
+// ---------- Host logs ----------
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "journal" {
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {
+    host = "{{ alloy_instance }}",
+    job  = "journal",
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+{% if alloy_docker %}
+
+// ---------- Containers ----------
+
+prometheus.exporter.cadvisor "docker" {
+  docker_host      = "unix:///var/run/docker.sock"
+  storage_duration = "5m"
+}
+
+prometheus.scrape "docker" {
+  targets         = prometheus.exporter.cadvisor.docker.targets
+  job_name        = "cadvisor"
+  scrape_interval = "15s"
+  forward_to      = [prometheus.relabel.instance.receiver]
+}
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host    = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.containers.output
+  labels  = {
+    host = "{{ alloy_instance }}",
+    job  = "docker",
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+{% endif %}
+{% if alloy_scrape_pve %}
+
+// ---------- Proxmox (host and all guests, via pve-exporter) ----------
+
+prometheus.scrape "pve" {
+  targets         = [{"__address__" = "127.0.0.1:9221"}]
+  job_name        = "pve"
+  metrics_path    = "/pve"
+  params          = {
+    "target"  = ["{{ alloy_pve_target }}"],
+    "cluster" = ["1"],
+    "node"    = ["1"],
+  }
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.pve.receiver]
+}
+
+prometheus.relabel "pve" {
+  rule {
+    target_label = "instance"
+    replacement  = "proxmox"
+  }
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+{% endif %}
+
+// ---------- Destinations ----------
+
+prometheus.remote_write "mimir" {
+  endpoint {
+    url = "{{ alloy_mimir_url }}"
+  }
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "{{ alloy_loki_url }}"
+  }
+}

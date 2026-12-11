@@ -1,0 +1,7 @@
+GRAFANA_ADMIN_USER="{{ grafana_admin_user }}"
+GRAFANA_ADMIN_PASSWORD="{{ lookup('ansible.builtin.env', 'GRAFANA_ADMIN_PASSWORD') }}"
+{% set pve_token = lookup('ansible.builtin.env', 'PROXMOX_VE_API_TOKEN_RO') %}
+{# Token format: user@realm!tokenname=secret #}
+PVE_USER="{{ pve_token.split('!')[0] }}"
+PVE_TOKEN_NAME="{{ pve_token.split('!')[1].split('=')[0] }}"
+PVE_TOKEN_VALUE="{{ pve_token.split('=', 1)[1] }}"

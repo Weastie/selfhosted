@@ -36,7 +36,8 @@ jobs:
 
       - name: Install Ansible collections
         working-directory: ansible
-        run: ansible-galaxy collection install -r requirements.yaml
+        # --upgrade: otherwise an already-installed version is kept, pin or not
+        run: ansible-galaxy collection install -r requirements.yaml --upgrade
 
       # main.yaml only: github-runner.yaml restarts the runner service, which
       # would kill this job. Apply runner changes from your own machine.
@@ -55,6 +56,8 @@ jobs:
           RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
           LISTMONK_DB_PASSWORD: ${{ secrets.LISTMONK_DB_PASSWORD }}
           LISTMONK_ADMIN_PASSWORD: ${{ secrets.LISTMONK_ADMIN_PASSWORD }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          PROXMOX_VE_API_TOKEN_RO: ${{ secrets.PROXMOX_VE_API_TOKEN_RO }}
         run: |
           set -o pipefail
           ansible-playbook -i hosts main.yaml 2>&1 | tee "$OUT/ansible.txt"
