@@ -19,13 +19,15 @@ jobs:
     # The runner's pre-job hook is what actually refuses them.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, homelab]
-    env:
-      OUT: ${{ runner.temp }}/plan-output
     steps:
       - uses: actions/checkout@v4
 
+      # runner.temp isn't available in job-level env, so set OUT here
       - name: Prepare output directory
-        run: rm -rf "$OUT" && mkdir -p "$OUT"
+        run: |
+          OUT="$RUNNER_TEMP/plan-output"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
 
       - name: AWS login
         uses: aws-actions/configure-aws-credentials@v4
