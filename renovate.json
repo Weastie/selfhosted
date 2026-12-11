@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices"
+  ],
+  "assignees": [
+    "Weastie"
+  ],
+  "dependencyDashboard": true,
+  "packageRules": [
+    {
+      "description": "Postgres major upgrades need a manual pg_upgrade or dump/restore",
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Batch GitHub Actions bumps into one PR",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "OpenTofu installed on the runner by Ansible",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^ansible/roles/github_runner/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "tofu_version: (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "opentofu/opentofu",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "Renovate's own version in the self-hosted workflow",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/renovate\\.yaml$/"
+      ],
+      "matchStrings": [
+        "RENOVATE_VERSION: \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "renovate",
+      "datasourceTemplate": "npm"
+    }
+  ]
+}

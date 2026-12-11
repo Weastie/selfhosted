@@ -8,12 +8,14 @@ github_runner_dir: /opt/actions-runner
 github_runner_hook_dir: /opt/actions-runner-hooks
 
 # https://github.com/actions/runner/releases
+# Only used for the first install: the runner updates itself after that.
 github_runner_version: 2.339.0
 github_runner_sha256: f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599
 
 # https://github.com/opentofu/opentofu/releases
+# Renovate bumps this (see renovate.json); the checksum comes from the
+# release's SHA256SUMS file, so it doesn't need updating by hand.
 tofu_version: 1.13.11
-tofu_sha256: b776a15e6e9d77815ff7277c6291be569893cdcd4526924314e856d00a0828fc
 
 # Hosts the runner should be able to SSH into for Ansible
 github_runner_ssh_targets: "{{ groups['caddy'] + groups['debianvm'] }}"

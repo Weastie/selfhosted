@@ -15,12 +15,35 @@
   notify:
     - Restart
   diff: false  # contains secrets; keep them out of CI logs
+- name: Create database dump directory
+  ansible.builtin.file:
+    path: /data/listmonk/dumps
+    state: directory
 - name: Set docker-compose.yaml
   ansible.builtin.template:
     src: files/docker-compose.yaml
     dest: ~/listmonk/docker-compose.yaml
   notify:
     - Restart
+  register: listmonk_compose
+# listmonk runs --upgrade on start, so a new image migrates the database
+# immediately. Dump it first, while the old containers are still running.
+# The dump lands in /data, so restic backs it up too.
+- name: Dump database before changing images
+  when: listmonk_compose.changed
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if [ -z "$(docker ps -q -f name='^listmonk_db$')" ]; then
+      echo "listmonk_db is not running; nothing to dump"
+      exit 0
+    fi
+    out=/data/listmonk/dumps/listmonk-$(date +%Y%m%d-%H%M%S).sql.gz
+    docker exec listmonk_db pg_dump -U listmonk listmonk | gzip > "$out"
+    echo "dumped to $out"
+    # Keep the 5 most recent dumps
+    ls -1t /data/listmonk/dumps/listmonk-*.sql.gz | tail -n +6 | xargs -r rm --
+  args:
+    executable: /bin/bash
 - name: Start docker compose
   community.docker.docker_compose_v2:
     project_src: ~/listmonk
