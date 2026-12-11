@@ -1,0 +1,59 @@
+name: Plan
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # for AWS OIDC login
+
+concurrency:
+  group: plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # Skips fork PRs cleanly. This is cosmetic: a fork can delete this line.
+    # The runner's pre-job hook is what actually refuses them.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, homelab]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS login
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::087886048731:role/github-actions-plan
+          aws-region: us-east-1
+
+      - name: tofu plan
+        working-directory: tofu
+        env:
+          NAMECHEAP_API_KEY: ${{ secrets.NAMECHEAP_API_KEY }}
+        run: |
+          set -o pipefail  # so a failed plan fails the step despite tee
+          tofu init -input=false -no-color
+          tofu plan -input=false -no-color | tee plan.txt
+          {
+            echo '## tofu plan'
+            echo '```'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Ansible collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yaml
+
+      - name: ansible check
+        working-directory: ansible
+        env:
+          ANSIBLE_FORCE_COLOR: "1"
+          SOULHATCH_DDNS_PASSWORD: ${{ secrets.SOULHATCH_DDNS_PASSWORD }}
+          AWS_BACKUP_KEY: ${{ secrets.AWS_BACKUP_KEY }}
+          AWS_BACKUP_SECRET: ${{ secrets.AWS_BACKUP_SECRET }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          LISTMONK_DB_PASSWORD: ${{ secrets.LISTMONK_DB_PASSWORD }}
+          LISTMONK_ADMIN_PASSWORD: ${{ secrets.LISTMONK_ADMIN_PASSWORD }}
+        run: ansible-playbook -i hosts main.yaml --check --diff
