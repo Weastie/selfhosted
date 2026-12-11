@@ -15,8 +15,9 @@ refuse() {
   || refuse "repository is '${GITHUB_REPOSITORY:-unset}'"
 
 case "${GITHUB_EVENT_NAME:-}" in
-  push | workflow_dispatch)
-    # Only people with write access can push branches or dispatch workflows
+  push | workflow_dispatch | schedule)
+    # Only people with write access can push branches or dispatch workflows,
+    # and scheduled runs always use the default branch's workflow files
     ;;
   pull_request)
     head_repo=$(jq -r '.pull_request.head.repo.full_name // empty' "$GITHUB_EVENT_PATH")
