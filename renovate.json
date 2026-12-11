@@ -19,6 +19,18 @@
       "enabled": false
     },
     {
+      "description": "listmonk is public-facing: merge minor/patch updates without review once the plan check passes and the release is 3 days old. Merging deploys it (pre-upgrade pg_dump + health check). Majors still get a PR.",
+      "matchPackageNames": [
+        "listmonk/listmonk"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "3 days",
+      "automerge": true
+    },
+    {
       "description": "Batch GitHub Actions bumps into one PR",
       "matchManagers": [
         "github-actions"
