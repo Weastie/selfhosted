@@ -1,4 +1,4 @@
-# Proxmox homelab. Kept separate from ../ (AWS, Namecheap) so they don't share
+# Proxmox homelab. Kept separate from ../cloud (AWS, Namecheap) so they don't share
 # state or credentials.
 #
 # CI applies this on merge to main (.github/workflows/apply.yaml), but excludes
