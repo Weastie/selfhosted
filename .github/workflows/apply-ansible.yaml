@@ -1,0 +1,49 @@
+name: Apply Ansible
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ansible/**"
+      # So changes to this workflow itself also deploy
+      - ".github/workflows/apply-ansible.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apply-ansible
+  cancel-in-progress: false
+
+jobs:
+  ansible:
+    runs-on: [self-hosted, homelab]
+    # Main-only, like proxmox. Gives a deployment history and a place to add
+    # a required reviewer later.
+    environment: ansible
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Ansible collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yaml
+
+      # main.yaml only: github-runner.yaml restarts the runner service, which
+      # would kill this job. Apply runner changes from your own machine.
+      #
+      # No --diff here: the PR's check run already showed the diff, and this
+      # log is public, so a future template task that forgets `diff: false`
+      # can't leak a secret from here.
+      - name: ansible-playbook
+        working-directory: ansible
+        env:
+          ANSIBLE_FORCE_COLOR: "1"
+          SOULHATCH_DDNS_PASSWORD: ${{ secrets.SOULHATCH_DDNS_PASSWORD }}
+          AWS_BACKUP_KEY: ${{ secrets.AWS_BACKUP_KEY }}
+          AWS_BACKUP_SECRET: ${{ secrets.AWS_BACKUP_SECRET }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          LISTMONK_DB_PASSWORD: ${{ secrets.LISTMONK_DB_PASSWORD }}
+          LISTMONK_ADMIN_PASSWORD: ${{ secrets.LISTMONK_ADMIN_PASSWORD }}
+        run: ansible-playbook -i hosts main.yaml
