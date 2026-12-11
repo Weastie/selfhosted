@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write # to comment the result on the merged PR
 
 concurrency:
   group: apply-ansible
@@ -23,8 +24,13 @@ jobs:
     # a required reviewer later.
     environment: ansible
     timeout-minutes: 30
+    env:
+      OUT: ${{ runner.temp }}/apply-output
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare output directory
+        run: rm -rf "$OUT" && mkdir -p "$OUT"
 
       - name: Install Ansible collections
         working-directory: ansible
@@ -37,6 +43,7 @@ jobs:
       # log is public, so a future template task that forgets `diff: false`
       # can't leak a secret from here.
       - name: ansible-playbook
+        id: ansible
         working-directory: ansible
         env:
           ANSIBLE_FORCE_COLOR: "1"
@@ -46,4 +53,25 @@ jobs:
           RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
           LISTMONK_DB_PASSWORD: ${{ secrets.LISTMONK_DB_PASSWORD }}
           LISTMONK_ADMIN_PASSWORD: ${{ secrets.LISTMONK_ADMIN_PASSWORD }}
-        run: ansible-playbook -i hosts main.yaml
+        run: |
+          set -o pipefail
+          ansible-playbook -i hosts main.yaml 2>&1 | tee "$OUT/ansible.txt"
+
+      - name: Comment result on merged PR
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ANSIBLE: ${{ steps.ansible.outcome }}
+        with:
+          script: |
+            const comment = require('./.github/scripts/pr-comment.js');
+            const prNumber = await comment.mergedPrFor({ github, context });
+            if (!prNumber) return core.info('No merged PR for this commit; not commenting');
+            await comment({
+              github, context, prNumber,
+              marker: 'apply-ansible-output',
+              title: 'Apply: Ansible',
+              sections: [
+                { name: 'ansible-playbook', file: `${process.env.OUT}/ansible.txt`, outcome: process.env.ANSIBLE },
+              ],
+            });

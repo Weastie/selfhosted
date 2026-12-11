@@ -23,8 +23,14 @@ jobs:
     permissions:
       contents: read
       id-token: write # for AWS OIDC login
+      pull-requests: write # to comment the result on the merged PR
+    env:
+      OUT: ${{ runner.temp }}/apply-output
     steps:
       - uses: actions/checkout@v4
+
+      - name: Prepare output directory
+        run: rm -rf "$OUT" && mkdir -p "$OUT"
 
       - name: AWS login
         uses: aws-actions/configure-aws-credentials@v4
@@ -33,19 +39,33 @@ jobs:
           aws-region: us-east-1
 
       - name: tofu apply (proxmox)
+        id: proxmox
         working-directory: tofu/proxmox
         env:
           PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
         run: |
           set -o pipefail
-          tofu init -input=false -no-color
+          tofu init -input=false -no-color > /dev/null
           # Never touch the container this job is running on
           tofu apply -input=false -no-color -auto-approve \
             -exclude=proxmox_virtual_environment_container.github_runner \
-            | tee apply.txt
-          {
-            echo '## tofu apply (proxmox)'
-            echo '```'
-            cat apply.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            2>&1 | tee "$OUT/proxmox.txt"
+
+      - name: Comment result on merged PR
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PROXMOX: ${{ steps.proxmox.outcome }}
+        with:
+          script: |
+            const comment = require('./.github/scripts/pr-comment.js');
+            const prNumber = await comment.mergedPrFor({ github, context });
+            if (!prNumber) return core.info('No merged PR for this commit; not commenting');
+            await comment({
+              github, context, prNumber,
+              marker: 'apply-proxmox-output',
+              title: 'Apply: Proxmox',
+              sections: [
+                { name: 'tofu apply (proxmox)', file: `${process.env.OUT}/proxmox.txt`, outcome: process.env.PROXMOX },
+              ],
+            });
