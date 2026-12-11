@@ -12,8 +12,6 @@
   ansible.builtin.template:
     src: templates/env
     dest: ~/listmonk/.env
-  notify:
-    - Restart
   diff: false  # contains secrets; keep them out of CI logs
 - name: Create database dump directory
   ansible.builtin.file:
@@ -23,8 +21,6 @@
   ansible.builtin.template:
     src: files/docker-compose.yaml
     dest: ~/listmonk/docker-compose.yaml
-  notify:
-    - Restart
   register: listmonk_compose
 # listmonk runs --upgrade on start, so a new image migrates the database
 # immediately. Dump it first, while the old containers are still running.
@@ -44,7 +40,39 @@
     ls -1t /data/listmonk/dumps/listmonk-*.sql.gz | tail -n +6 | xargs -r rm --
   args:
     executable: /bin/bash
+# Like `docker compose up -d`: pulls new images and recreates any container
+# whose image or config (including values from .env) changed.
 - name: Start docker compose
   community.docker.docker_compose_v2:
     project_src: ~/listmonk
     state: present
+# Fail the play (and the CI apply) if listmonk doesn't come back, e.g. after a
+# failed migration. The container runs install, then --upgrade, then the
+# server, each only if the last succeeded, so nothing answers on 9000 unless
+# the migration worked. /api/health needs a login on v6, so use the login
+# page. See README.md in this role for rolling back.
+- name: Wait for listmonk to be healthy
+  ansible.builtin.uri:
+    url: http://localhost:9000/admin/login
+    status_code: 200
+  register: listmonk_health
+  until: listmonk_health.status == 200
+  retries: 30
+  delay: 2
+# Only after a successful upgrade, so the previous image stays around if the
+# new one fails. Limited to this stack's images: other things run on this
+# host (Immich), and a host-wide prune could delete their images whenever
+# their containers happen to be stopped. docker rmi refuses images that any
+# container still uses, so the running ones are safe.
+- name: Remove old listmonk and Postgres images
+  when: listmonk_compose.changed
+  ansible.builtin.shell: |
+    set -uo pipefail
+    for id in $(docker image ls -q listmonk/listmonk; docker image ls -q postgres); do
+      docker rmi "$id" >/dev/null 2>&1 && echo "removed $id"
+    done
+    true
+  args:
+    executable: /bin/bash
+  register: listmonk_prune
+  changed_when: "'removed' in listmonk_prune.stdout"
