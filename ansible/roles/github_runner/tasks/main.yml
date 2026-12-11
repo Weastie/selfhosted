@@ -2,12 +2,15 @@
 - name: Install packages
   ansible.builtin.apt:
     name:
+      # acl and sudo: Ansible needs both to run tasks as the runner user
+      - acl
       - ansible
       - ca-certificates
       - curl
       - git
       - jq
       - openssh-client
+      - sudo
     state: present
     update_cache: true
 
