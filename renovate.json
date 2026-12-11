@@ -24,6 +24,13 @@
         "github-actions"
       ],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "ansible-core 2.19+ changes templating, and 2.20+ needs Python 3.12 (the runner has 3.11)",
+      "matchPackageNames": [
+        "ansible-core"
+      ],
+      "allowedVersions": "<2.19"
     }
   ],
   "customManagers": [
@@ -64,6 +71,18 @@
       "depNameTemplate": "grafana/alloy",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "ansible-core installed on the runner by Ansible",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^ansible/roles/github_runner/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "ansible_core_version: (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "ansible-core",
+      "datasourceTemplate": "pypi"
     }
   ]
 }

@@ -12,6 +12,13 @@ github_runner_hook_dir: /opt/actions-runner-hooks
 github_runner_version: 2.339.0
 github_runner_sha256: f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599
 
+# https://pypi.org/project/ansible-core/ (Renovate bumps this)
+# Installed in a virtualenv: Debian 12's ansible (core 2.14) can't make HTTPS
+# requests on hosts with Python 3.12+, like the Debian 13 VM. Kept below 2.19
+# since 2.20+ need Python 3.12 and this runner has 3.11.
+ansible_core_version: 2.18.20
+ansible_venv: /opt/ansible
+
 # https://github.com/opentofu/opentofu/releases
 # Renovate bumps this (see renovate.json); the checksum comes from the
 # release's SHA256SUMS file, so it doesn't need updating by hand.

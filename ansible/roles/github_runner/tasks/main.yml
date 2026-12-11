@@ -4,15 +4,37 @@
     name:
       # acl and sudo: Ansible needs both to run tasks as the runner user
       - acl
-      - ansible
       - ca-certificates
       - curl
       - git
       - jq
       - openssh-client
+      - python3-venv
       - sudo
     state: present
     update_cache: true
+
+# Debian's ansible package is too old; see ansible_core_version
+- name: Remove Debian's ansible package
+  ansible.builtin.apt:
+    name: [ansible, ansible-core]
+    state: absent
+
+- name: Install ansible-core in a virtualenv
+  ansible.builtin.pip:
+    name: "ansible-core=={{ ansible_core_version }}"
+    virtualenv: "{{ ansible_venv }}"
+    virtualenv_command: python3 -m venv
+
+- name: Put Ansible commands on PATH
+  ansible.builtin.file:
+    src: "{{ ansible_venv }}/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop:
+    - ansible
+    - ansible-galaxy
+    - ansible-playbook
 
 - name: Download OpenTofu
   ansible.builtin.get_url:
