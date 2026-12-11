@@ -3,3 +3,8 @@
   roles:
     - debianvm
     - listmonk
+    - monitoring
+    - role: alloy
+      vars:
+        alloy_docker: true
+        alloy_scrape_pve: true

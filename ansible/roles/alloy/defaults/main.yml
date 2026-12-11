@@ -1,0 +1,17 @@
+---
+# https://github.com/grafana/alloy/releases (Renovate bumps this)
+alloy_version: 1.22.1
+
+# Where the monitoring stack runs (see the monitoring role)
+alloy_monitoring_host: "{{ groups['debianvm'][0] }}"
+alloy_mimir_url: "http://{{ alloy_monitoring_host }}:9009/api/v1/push"
+alloy_loki_url: "http://{{ alloy_monitoring_host }}:3100/loki/api/v1/push"
+
+# Name shown in dashboards for this host
+alloy_instance: "{{ ansible_hostname }}"
+
+# Container metrics and logs (hosts running Docker)
+alloy_docker: false
+# Scrape the Proxmox exporter (the host running the monitoring stack)
+alloy_scrape_pve: false
+alloy_pve_target: "{{ groups['proxmox'][0] }}"

@@ -1,0 +1,60 @@
+---
+- name: Create apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+  become: true
+
+- name: Add Grafana apt key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: '0644'
+  become: true
+
+- name: Add Grafana apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    filename: grafana
+  become: true
+
+# In --check the repository above isn't really added yet on the first run,
+# so apt can't find the package there.
+- name: Install Alloy
+  ansible.builtin.apt:
+    name: "alloy={{ alloy_version }}*"
+    update_cache: true
+  become: true
+  notify: Restart alloy
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# systemd-journal: read the journal. docker: read container stats and logs,
+# which is root-equivalent, so only where alloy_docker is set.
+- name: Add alloy user to groups
+  ansible.builtin.user:
+    name: alloy
+    append: true
+    groups: "{{ ['systemd-journal'] + (['docker'] if alloy_docker else []) }}"
+  become: true
+  notify: Restart alloy
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Set Alloy config
+  ansible.builtin.template:
+    src: templates/config.alloy
+    dest: /etc/alloy/config.alloy
+    mode: '0644'
+    # Syntax check on the host before replacing a working config
+    validate: /usr/bin/alloy fmt %s
+  become: true
+  notify: Restart alloy
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Start Alloy
+  ansible.builtin.service:
+    name: alloy
+    state: started
+    enabled: true
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"

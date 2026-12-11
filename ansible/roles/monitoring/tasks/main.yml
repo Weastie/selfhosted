@@ -1,0 +1,119 @@
+---
+# An empty GRAFANA_ADMIN_PASSWORD would make Grafana fall back to admin/admin.
+- name: Require monitoring secrets
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'GRAFANA_ADMIN_PASSWORD') | length >= 12
+      - lookup('ansible.builtin.env', 'PROXMOX_VE_API_TOKEN_RO') is regex('^[^!]+![^=]+=.+$')
+    fail_msg: >-
+      Set GRAFANA_ADMIN_PASSWORD (12+ characters) and PROXMOX_VE_API_TOKEN_RO
+      (user@realm!tokenname=secret).
+    quiet: true
+
+- name: Create Mimir and Loki data directories
+  ansible.builtin.file:
+    path: "{{ monitoring_data_dir }}/{{ item }}"
+    state: directory
+    owner: "10001"
+    group: "10001"
+    mode: '0750'
+  loop: [mimir, loki]
+  become: true
+
+- name: Create Grafana data directory
+  ansible.builtin.file:
+    path: "{{ grafana_data_dir }}"
+    state: directory
+    owner: "472"
+    group: "0"
+    mode: '0750'
+  become: true
+
+- name: Create monitoring config directories
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
+    state: directory
+  loop:
+    - ""
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+    - grafana/dashboards
+
+- name: Set monitoring env
+  ansible.builtin.template:
+    src: templates/env
+    dest: "{{ monitoring_dir }}/.env"
+    mode: '0600'
+  diff: false  # contains secrets; keep them out of CI logs
+
+- name: Set docker-compose.yaml
+  ansible.builtin.copy:
+    src: files/docker-compose.yaml
+    dest: "{{ monitoring_dir }}/docker-compose.yaml"
+
+- name: Set Mimir config
+  ansible.builtin.copy:
+    src: files/mimir.yaml
+    dest: "{{ monitoring_dir }}/mimir.yaml"
+  notify: Restart mimir
+
+- name: Set Loki config
+  ansible.builtin.copy:
+    src: files/loki.yaml
+    dest: "{{ monitoring_dir }}/loki.yaml"
+  notify: Restart loki
+
+- name: Set Grafana provisioning
+  ansible.builtin.copy:
+    src: "files/grafana/provisioning/{{ item }}"
+    dest: "{{ monitoring_dir }}/grafana/provisioning/{{ item }}"
+  loop:
+    - datasources/datasources.yaml
+    - dashboards/dashboards.yaml
+  notify: Restart grafana
+
+# A read-only GET, so run it in --check too; otherwise the copy below has
+# nothing to compare against.
+- name: Download dashboards from grafana.com
+  ansible.builtin.uri:
+    url: "https://grafana.com/api/dashboards/{{ item.id }}/revisions/{{ item.revision }}/download"
+    return_content: true
+  loop: "{{ grafana_dashboards }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: dashboard_downloads
+  check_mode: false
+
+# Grafana picks up dashboard files on its own; no restart needed. Imported
+# dashboards reference ${DS_PROMETHEUS}, which only the UI importer fills in.
+- name: Set dashboards
+  ansible.builtin.copy:
+    content: "{{ item.content | replace('${DS_PROMETHEUS}', 'mimir') }}"
+    dest: "{{ monitoring_dir }}/grafana/dashboards/{{ item.item.name }}.json"
+  loop: "{{ dashboard_downloads.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  diff: false  # hundreds of KB of JSON
+
+- name: Start monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: present
+
+- name: Apply config changes
+  ansible.builtin.meta: flush_handlers
+
+# Not in --check: before the first deploy there's nothing to answer yet.
+- name: Wait for the monitoring stack to be ready
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    status_code: 200
+  register: monitoring_ready
+  until: monitoring_ready.status | default(0) == 200
+  retries: 40
+  delay: 3
+  loop:
+    - http://localhost:3000/api/health
+    - http://localhost:9009/ready
+    - http://localhost:3100/ready
+  when: not ansible_check_mode

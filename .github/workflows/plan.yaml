@@ -79,6 +79,8 @@ jobs:
           RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
           LISTMONK_DB_PASSWORD: ${{ secrets.LISTMONK_DB_PASSWORD }}
           LISTMONK_ADMIN_PASSWORD: ${{ secrets.LISTMONK_ADMIN_PASSWORD }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          PROXMOX_VE_API_TOKEN_RO: ${{ secrets.PROXMOX_VE_API_TOKEN_RO }}
         run: |
           set -o pipefail
           ansible-playbook -i hosts main.yaml --check --diff 2>&1 | tee "$OUT/ansible.txt"
