@@ -1,0 +1,19 @@
+---
+github_runner_repo: Weastie/selfhosted
+github_runner_name: homelab
+github_runner_labels: homelab
+github_runner_user: runner
+github_runner_dir: /opt/actions-runner
+# Root-owned so jobs (which run as github_runner_user) cannot edit the hook
+github_runner_hook_dir: /opt/actions-runner-hooks
+
+# https://github.com/actions/runner/releases
+github_runner_version: 2.339.0
+github_runner_sha256: f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599
+
+# https://github.com/opentofu/opentofu/releases
+tofu_version: 1.13.11
+tofu_sha256: b776a15e6e9d77815ff7277c6291be569893cdcd4526924314e856d00a0828fc
+
+# Hosts the runner should be able to SSH into for Ansible
+github_runner_ssh_targets: "{{ groups['caddy'] + groups['debianvm'] }}"

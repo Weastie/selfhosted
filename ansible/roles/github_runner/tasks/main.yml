@@ -1,0 +1,172 @@
+---
+- name: Install packages
+  ansible.builtin.apt:
+    name:
+      - ansible
+      - ca-certificates
+      - curl
+      - git
+      - jq
+      - openssh-client
+    state: present
+    update_cache: true
+
+- name: Download OpenTofu
+  ansible.builtin.get_url:
+    url: "https://github.com/opentofu/opentofu/releases/download/v{{ tofu_version }}/tofu_{{ tofu_version }}_amd64.deb"
+    dest: "/tmp/tofu_{{ tofu_version }}_amd64.deb"
+    checksum: "sha256:{{ tofu_sha256 }}"
+    mode: '0644'
+
+- name: Install OpenTofu
+  ansible.builtin.apt:
+    deb: "/tmp/tofu_{{ tofu_version }}_amd64.deb"
+
+- name: Create runner user
+  ansible.builtin.user:
+    name: "{{ github_runner_user }}"
+    system: true
+    shell: /bin/bash
+    create_home: true
+
+- name: Create runner directory
+  ansible.builtin.file:
+    path: "{{ github_runner_dir }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: '0755'
+
+- name: Download runner
+  ansible.builtin.get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ github_runner_version }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz"
+    dest: "/tmp/actions-runner-{{ github_runner_version }}.tar.gz"
+    checksum: "sha256:{{ github_runner_sha256 }}"
+    mode: '0644'
+
+- name: Unpack runner
+  ansible.builtin.unarchive:
+    src: "/tmp/actions-runner-{{ github_runner_version }}.tar.gz"
+    dest: "{{ github_runner_dir }}"
+    remote_src: true
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    creates: "{{ github_runner_dir }}/config.sh"
+
+- name: Install runner dependencies
+  ansible.builtin.shell: ./bin/installdependencies.sh && touch .deps-installed
+  args:
+    chdir: "{{ github_runner_dir }}"
+    creates: "{{ github_runner_dir }}/.deps-installed"
+
+- name: Create hook directory
+  ansible.builtin.file:
+    path: "{{ github_runner_hook_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Set pre-job hook
+  ansible.builtin.template:
+    src: templates/job-started.sh
+    dest: "{{ github_runner_hook_dir }}/job-started.sh"
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Check whether runner is registered
+  ansible.builtin.stat:
+    path: "{{ github_runner_dir }}/.runner"
+  register: runner_registration
+
+# Registration tokens are short-lived (1 hour). Get one with:
+#   export GITHUB_RUNNER_TOKEN=$(gh api -X POST repos/Weastie/selfhosted/actions/runners/registration-token --jq .token)
+- name: Register runner
+  when: not runner_registration.stat.exists
+  block:
+    - name: Require registration token
+      ansible.builtin.assert:
+        that: lookup('ansible.builtin.env', 'GITHUB_RUNNER_TOKEN') | length > 0
+        fail_msg: Runner is not registered yet. Set GITHUB_RUNNER_TOKEN (see comment in this task file).
+
+    - name: Configure runner
+      ansible.builtin.command:
+        argv:
+          - ./config.sh
+          - --unattended
+          - --replace
+          - --url
+          - "https://github.com/{{ github_runner_repo }}"
+          - --token
+          - "{{ lookup('ansible.builtin.env', 'GITHUB_RUNNER_TOKEN') }}"
+          - --name
+          - "{{ github_runner_name }}"
+          - --labels
+          - "{{ github_runner_labels }}"
+          - --work
+          - _work
+        chdir: "{{ github_runner_dir }}"
+      become: true
+      become_user: "{{ github_runner_user }}"
+      no_log: true
+
+- name: Set runner environment
+  ansible.builtin.template:
+    src: templates/runner.env
+    dest: "{{ github_runner_dir }}/.env"
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Restart runner
+
+- name: Set runner service
+  ansible.builtin.template:
+    src: templates/actions-runner.service
+    dest: /etc/systemd/system/actions-runner.service
+    mode: '0644'
+  notify:
+    - Restart runner
+
+- name: Start runner service
+  ansible.builtin.systemd_service:
+    name: actions-runner
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Create runner .ssh directory
+  ansible.builtin.file:
+    path: "/home/{{ github_runner_user }}/.ssh"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: '0700'
+
+- name: Create runner SSH key
+  community.crypto.openssh_keypair:
+    path: "/home/{{ github_runner_user }}/.ssh/id_ed25519"
+    type: ed25519
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    comment: "github-runner@{{ github_runner_name }}"
+  register: runner_ssh_key
+
+- name: Trust Ansible target host keys
+  ansible.builtin.known_hosts:
+    path: "/home/{{ github_runner_user }}/.ssh/known_hosts"
+    name: "{{ item }}"
+    key: "{{ lookup('ansible.builtin.pipe', 'ssh-keyscan -t ed25519 ' + item) }}"
+  loop: "{{ github_runner_ssh_targets }}"
+
+- name: Fix known_hosts ownership
+  ansible.builtin.file:
+    path: "/home/{{ github_runner_user }}/.ssh/known_hosts"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: '0644'
+
+- name: Remember runner public key
+  ansible.builtin.set_fact:
+    github_runner_pubkey: "{{ runner_ssh_key.public_key }}"

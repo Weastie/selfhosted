@@ -1,0 +1,15 @@
+# Bootstraps the self-hosted GitHub Actions runner. Run from your own machine,
+# not from CI. Not part of main.yaml on purpose.
+- name: GitHub Actions runner
+  hosts: github_runner
+  roles:
+    - github_runner
+
+- name: Let the runner SSH in for Ansible
+  hosts: caddy:debianvm
+  tasks:
+    - name: Authorize runner SSH key
+      ansible.posix.authorized_key:
+        user: "{{ ansible_user }}"
+        key: "{{ hostvars[groups['github_runner'][0]]['github_runner_pubkey'] }}"
+        state: present
