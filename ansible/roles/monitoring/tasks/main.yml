@@ -95,10 +95,18 @@
     label: "{{ item.item.name }}"
   diff: false  # hundreds of KB of JSON
 
+# In --check on the first deploy, the directories and files above weren't
+# really created, so there's no compose project to check yet.
+- name: Check whether the monitoring stack is deployed
+  ansible.builtin.stat:
+    path: "{{ monitoring_dir }}/docker-compose.yaml"
+  register: monitoring_compose_file
+
 - name: Start monitoring stack
   community.docker.docker_compose_v2:
     project_src: "{{ monitoring_dir }}"
     state: present
+  when: monitoring_compose_file.stat.exists
 
 - name: Apply config changes
   ansible.builtin.meta: flush_handlers

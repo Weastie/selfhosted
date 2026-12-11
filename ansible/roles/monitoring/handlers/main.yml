@@ -5,13 +5,16 @@
     project_src: "{{ monitoring_dir }}"
     services: [grafana]
     state: restarted
+  when: monitoring_compose_file.stat.exists | default(true)
 - name: Restart mimir
   community.docker.docker_compose_v2:
     project_src: "{{ monitoring_dir }}"
     services: [mimir]
     state: restarted
+  when: monitoring_compose_file.stat.exists | default(true)
 - name: Restart loki
   community.docker.docker_compose_v2:
     project_src: "{{ monitoring_dir }}"
     services: [loki]
     state: restarted
+  when: monitoring_compose_file.stat.exists | default(true)

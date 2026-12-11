@@ -1,5 +1,9 @@
+# Pinned so CI and laptop runs use the same versions; Renovate bumps them.
+# Newer majors can require a newer ansible-core than the runner has (2.18).
 collections:
-  - ansible.posix
-  - community.docker
-  - community.crypto
-  - community.general
+  - name: ansible.posix
+    version: 2.2.2
+  - name: community.crypto
+    version: 3.6.0
+  - name: community.docker
+    version: 5.4.1

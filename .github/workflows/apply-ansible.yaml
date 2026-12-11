@@ -36,7 +36,8 @@ jobs:
 
       - name: Install Ansible collections
         working-directory: ansible
-        run: ansible-galaxy collection install -r requirements.yaml
+        # --upgrade: otherwise an already-installed version is kept, pin or not
+        run: ansible-galaxy collection install -r requirements.yaml --upgrade
 
       # main.yaml only: github-runner.yaml restarts the runner service, which
       # would kill this job. Apply runner changes from your own machine.
