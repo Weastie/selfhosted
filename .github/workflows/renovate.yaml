@@ -9,8 +9,9 @@ on:
         required: false
         type: string
   schedule:
-    # Daily at 13:00 UTC
-    - cron: "0 13 * * *"
+    # 08:00 UTC = 3 AM Eastern (4 AM in summer). Automerged updates deploy
+    # right after the run, so restarts happen at night.
+    - cron: "0 8 * * *"
 
 # Only one Renovate run at a time
 concurrency:
