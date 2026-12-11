@@ -57,7 +57,10 @@ module.exports = async ({ github, context, prNumber, marker, title, sections }) 
   }
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
   body += `<sub>✅ no changes · ${CHANGES_ICON} changes · ❌ failed · ⏭️ skipped · `;
-  body += `[Job log](${runUrl}) · ${context.sha.slice(0, 7)}</sub>\n`;
+  // On pull_request events context.sha is GitHub's temporary merge commit, so
+  // show the PR's head commit instead.
+  const sha = context.payload?.pull_request?.head?.sha ?? context.sha;
+  body += `[Job log](${runUrl}) · ${sha.slice(0, 7)}</sub>\n`;
 
   const comments = await github.paginate(github.rest.issues.listComments, {
     owner, repo, issue_number: prNumber, per_page: 100,
