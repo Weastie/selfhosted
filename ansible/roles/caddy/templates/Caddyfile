@@ -1,3 +1,14 @@
 listmonk.soulhatch.band {
-  reverse_proxy {{ hostvars[inventory_hostname]['groups']['debianvm'][0] }}:9000
+	# The admin UI and its API only from the LAN. Public pages (subscription
+	# forms, archive, unsubscribe and tracking links) and /api/public/ (used
+	# by those pages) stay open. private_ranges includes loopback, so the
+	# deploy health check through 127.0.0.1 still reaches /admin.
+	@admin_outside {
+		path /admin /admin/* /api /api/*
+		not path /api/public/*
+		not remote_ip private_ranges
+	}
+	respond @admin_outside 403
+
+	reverse_proxy {{ hostvars[inventory_hostname]['groups']['debianvm'][0] }}:9000
 }

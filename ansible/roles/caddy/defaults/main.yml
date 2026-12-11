@@ -1,2 +1,8 @@
 ---
-# defaults file for caddy
+# From Caddy's official apt repo (Debian's own package is stuck at 2.6.2 with
+# limited security support). Renovate bumps this; see renovate.json.
+caddy_version: 2.11.9
+
+# Checked through Caddy after every run, so a broken upgrade or config fails
+# the deploy
+caddy_health_check: https://listmonk.soulhatch.band/admin/login
