@@ -18,7 +18,7 @@
   ansible.builtin.get_url:
     url: "https://github.com/opentofu/opentofu/releases/download/v{{ tofu_version }}/tofu_{{ tofu_version }}_amd64.deb"
     dest: "/tmp/tofu_{{ tofu_version }}_amd64.deb"
-    checksum: "sha256:{{ tofu_sha256 }}"
+    checksum: "sha256:https://github.com/opentofu/opentofu/releases/download/v{{ tofu_version }}/tofu_{{ tofu_version }}_SHA256SUMS"
     mode: '0644'
 
 - name: Install OpenTofu
