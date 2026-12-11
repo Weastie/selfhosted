@@ -9,9 +9,11 @@ on:
         required: false
         type: string
   schedule:
-    # 08:00 UTC = 3 AM Eastern (4 AM in summer). Automerged updates deploy
-    # right after the run, so restarts happen at night.
-    - cron: "0 8 * * *"
+    # At night, since automerged updates deploy right after a run. Twice, so
+    # a PR opened by the first run (and checked by the plan workflow in the
+    # meantime) is merged by the second the same night instead of the next.
+    # 07:00 and 09:00 UTC = 2 and 4 AM Eastern (3 and 5 AM in summer).
+    - cron: "0 7,9 * * *"
 
 # Only one Renovate run at a time
 concurrency:
