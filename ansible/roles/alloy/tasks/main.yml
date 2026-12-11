@@ -6,6 +6,14 @@
     mode: '0755'
   become: true
 
+# For textfile metrics from other roles (security_updates' reboot metric)
+- name: Create Alloy textfile directory
+  ansible.builtin.file:
+    path: /var/lib/alloy-textfile
+    state: directory
+    mode: '0755'
+  become: true
+
 - name: Add Grafana apt key
   ansible.builtin.get_url:
     url: https://apt.grafana.com/gpg.key
@@ -61,7 +69,8 @@
     dest: /etc/alloy/config.alloy
     mode: '0644'
     # Syntax check on the host before replacing a working config
-    validate: /usr/bin/alloy fmt %s
+    # validate checks component arguments too, not just syntax like fmt
+    validate: /usr/bin/alloy validate %s
   become: true
   notify: Restart alloy
   ignore_errors: "{{ ansible_check_mode }}"

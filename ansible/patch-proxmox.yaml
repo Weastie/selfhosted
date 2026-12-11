@@ -1,0 +1,92 @@
+# Installs every pending update on the Proxmox host, including Proxmox's own
+# packages (kernel, QEMU, pve-*), and optionally reboots it. The reboot also
+# shuts down and restarts every guest, so it's the reboot for the guests'
+# kernel updates too. Run from your own machine, not from CI:
+#   ansible-playbook -i hosts patch-proxmox.yaml                 # update only
+#   ansible-playbook -i hosts patch-proxmox.yaml -e reboot=true  # and reboot
+# Everything is down for a few minutes during the reboot.
+- name: Update the Proxmox host
+  hosts: proxmox
+  vars:
+    reboot: false
+  tasks:
+    - name: Refresh package lists
+      ansible.builtin.apt:
+        update_cache: true
+      changed_when: false
+
+    - name: List pending updates
+      ansible.builtin.command: apt list --upgradable
+      register: pending
+      changed_when: false
+      check_mode: false
+
+    - name: Show pending updates
+      ansible.builtin.debug:
+        msg: "{{ pending.stdout_lines | reject('match', '^Listing') | list }}"
+
+    # Proxmox requires dist-upgrade (full-upgrade), never plain upgrade
+    - name: Install all updates
+      ansible.builtin.apt:
+        upgrade: dist
+
+    - name: Check for a newer kernel than the running one
+      ansible.builtin.shell: |
+        newest=$(ls /boot/vmlinuz-* | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1)
+        [ "$newest" = "$(uname -r)" ] && echo current || echo "pending: $newest"
+      register: kernel
+      changed_when: false
+      check_mode: false
+
+    - name: Report reboot status
+      ansible.builtin.debug:
+        msg: >-
+          Kernel {{ kernel.stdout }}.
+          {{ 'Rebooting now.' if reboot | bool else 'Not rebooting (pass -e reboot=true).' }}
+
+    - name: Reboot the host (guests shut down and come back with it)
+      ansible.builtin.reboot:
+        reboot_timeout: 900
+        msg: Rebooting after updates (patch-proxmox.yaml)
+      when: reboot | bool
+
+    - name: Wait for every guest to be running again
+      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+      register: guests
+      until: guests.stdout | from_json | rejectattr('status', 'eq', 'running') | list | length == 0
+      retries: 30
+      delay: 10
+      changed_when: false
+      when: reboot | bool
+
+- name: Check the Debian VM after the reboot
+  hosts: debianvm
+  gather_facts: false
+  vars_files:
+    - roles/debianvm/defaults/main.yml  # data_disk_uuid
+  tasks:
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+      when: reboot | default(false) | bool
+
+    - name: Check the data disk is mounted at /data
+      ansible.builtin.command: findmnt --source UUID={{ data_disk_uuid }} --mountpoint /data
+      changed_when: false
+      when: reboot | default(false) | bool
+
+- name: Check the site after the reboot
+  hosts: caddy
+  gather_facts: false
+  tasks:
+    - name: Wait for listmonk to answer through Caddy
+      ansible.builtin.command:
+        argv: [curl, --silent, --output, /dev/null, --write-out, "%{http_code}",
+               --resolve, "listmonk.soulhatch.band:443:127.0.0.1",
+               "https://listmonk.soulhatch.band/admin/login"]
+      register: site
+      until: site.stdout == '200'
+      retries: 30
+      delay: 10
+      changed_when: false
+      when: reboot | default(false) | bool

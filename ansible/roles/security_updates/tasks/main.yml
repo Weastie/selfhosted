@@ -1,8 +1,10 @@
 ---
-# Daily automatic updates from Debian's own repos (security and point
-# releases), via Debian's default unattended-upgrades policy. Packages from
-# other repos (Caddy, Grafana) aren't touched; Renovate handles those. Never
-# reboots on its own.
+# Daily automatic updates from Debian's own repos, via Debian's default
+# unattended-upgrades policy (security and point releases; security only with
+# security_updates_only_security). Packages from other repos (Caddy, Grafana,
+# Proxmox) aren't touched; Renovate or patch-proxmox.yaml handle those.
+# Never reboots: kernel updates wait for the next Proxmox host reboot, which
+# restarts every guest too. node_reboot_required shows when one is pending.
 - name: Install unattended-upgrades
   ansible.builtin.apt:
     name: unattended-upgrades
@@ -17,3 +19,104 @@
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
   become: true
+
+- name: Limit unattended upgrades to security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-security-only
+    mode: '0644'
+    content: |
+      // Managed by Ansible (roles/security_updates)
+      #clear Unattended-Upgrade::Origins-Pattern;
+      Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+        "origin=Debian,codename=${distro_codename},label=Debian-Security";
+      };
+  become: true
+  when: security_updates_only_security
+
+- name: Allow Debian point-release updates too
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/52unattended-upgrades-security-only
+    state: absent
+  become: true
+  when: not security_updates_only_security
+
+# Debian's defaults are 6:00 (+ up to 1h) for the upgrade and twice a day
+# (+ up to 12h) for the list refresh. Pin both to the night.
+- name: Create apt timer drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.d"
+    state: directory
+    mode: '0755'
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+  become: true
+
+- name: Schedule apt timers
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.timer }}.d/schedule.conf"
+    mode: '0644'
+    content: |
+      # Managed by Ansible (roles/security_updates)
+      [Timer]
+      OnCalendar=
+      OnCalendar=*-*-* {{ item.time }}
+      RandomizedDelaySec=0
+  loop:
+    - { timer: apt-daily.timer, time: "{{ security_updates_refresh_time }}" }
+    - { timer: apt-daily-upgrade.timer, time: "{{ security_updates_upgrade_time }}" }
+  loop_control:
+    label: "{{ item.timer }}"
+  become: true
+  notify: Restart apt timers
+
+# ---------- Reboot-pending metric ----------
+
+- name: Install reboot metric script
+  ansible.builtin.copy:
+    src: update-reboot-metric
+    dest: /usr/local/sbin/update-reboot-metric
+    mode: '0755'
+  become: true
+
+- name: Update the reboot metric after every dpkg run
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99reboot-metric
+    mode: '0644'
+    content: |
+      // Managed by Ansible (roles/security_updates)
+      DPkg::Post-Invoke { "if [ -x /usr/local/sbin/update-reboot-metric ]; then /usr/local/sbin/update-reboot-metric || true; fi"; };
+  become: true
+
+- name: Update the reboot metric at boot
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/reboot-metric.service
+    mode: '0644'
+    content: |
+      # Managed by Ansible (roles/security_updates)
+      [Unit]
+      Description=Write node_reboot_required for Alloy
+      After=local-fs.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/update-reboot-metric
+
+      [Install]
+      WantedBy=multi-user.target
+  become: true
+
+- name: Enable the boot-time reboot metric
+  ansible.builtin.systemd_service:
+    name: reboot-metric.service
+    enabled: true
+    daemon_reload: true
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Write the reboot metric now
+  ansible.builtin.command: /usr/local/sbin/update-reboot-metric
+  changed_when: false
+  become: true
+  when: not ansible_check_mode
