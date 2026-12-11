@@ -14,6 +14,13 @@ concurrency:
   group: apply-proxmox
   cancel-in-progress: false
 
+env:
+  # Keep downloaded providers between runs (checkout wipes .terraform).
+  # The lock files are gitignored, and without one OpenTofu ignores the cache
+  # unless this second variable is set.
+  TF_PLUGIN_CACHE_DIR: /home/runner/.cache/opentofu/plugins
+  TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: "true"
+
 jobs:
   proxmox:
     runs-on: [self-hosted, homelab]
@@ -32,6 +39,7 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/apply-output"
           rm -rf "$OUT" && mkdir -p "$OUT"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
 
       - name: AWS login
