@@ -14,14 +14,23 @@
     path: /data
     state: directory
   become: true
-- name: Mount data drive
+# By UUID, not /dev/sdb: disk letters depend on probe order and can swap
+# between boots. nofail keeps a missing disk from dropping the VM into
+# emergency mode (no SSH); Docker waits for /data instead (below).
+# state: present only edits fstab, so an existing mount isn't disturbed;
+# the change takes effect at the next boot.
+- name: Set data drive in fstab
   ansible.posix.mount:
     path: /data
-    state: mounted
-    src: /dev/sdb
+    state: present
+    src: "UUID={{ data_disk_uuid }}"
     fstype: ext4
-    opts: defaults
+    opts: defaults,nofail
   become: true
+- name: Check the data drive is mounted
+  ansible.builtin.command: findmnt --source UUID={{ data_disk_uuid }} --mountpoint /data
+  changed_when: false
+  check_mode: false
 - name: Make mount dir accessible
   ansible.builtin.file:
     path: /data
@@ -35,6 +44,24 @@
       - docker-compose
     state: latest
   become: true
+# Containers bind-mount /data. If the disk isn't mounted they'd write to the
+# empty directory on the system disk instead (listmonk would even set up a
+# new, empty database), so don't start Docker without it.
+- name: Create docker.service drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: '0755'
+  become: true
+- name: Make Docker require /data
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/require-data.conf
+    mode: '0644'
+    content: |
+      [Unit]
+      RequiresMountsFor=/data
+  become: true
+  notify: Reload systemd
 - name: Add weastie to docker
   ansible.builtin.user:
     name: weastie

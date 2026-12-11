@@ -1,2 +1,4 @@
 ---
-# defaults file for debianvm
+# Filesystem UUID of the 300G data disk (lsblk -o NAME,UUID). Device names
+# like /dev/sdb can swap between boots; the UUID can't.
+data_disk_uuid: 4cdd9f65-8e55-4c96-9407-4fd131ff47bb
