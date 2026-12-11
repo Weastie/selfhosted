@@ -6,7 +6,9 @@
   "assignees": [
     "Weastie"
   ],
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "packageRules": [
     {
       "description": "Postgres major upgrades need a manual pg_upgrade or dump/restore",
