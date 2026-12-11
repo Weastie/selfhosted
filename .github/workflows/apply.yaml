@@ -14,6 +14,13 @@ concurrency:
   group: apply-proxmox
   cancel-in-progress: false
 
+env:
+  # Keep downloaded providers between runs (checkout wipes .terraform).
+  # The lock files are gitignored, and without one OpenTofu ignores the cache
+  # unless this second variable is set.
+  TF_PLUGIN_CACHE_DIR: /home/runner/.cache/opentofu/plugins
+  TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: "true"
+
 jobs:
   proxmox:
     runs-on: [self-hosted, homelab]
@@ -23,8 +30,17 @@ jobs:
     permissions:
       contents: read
       id-token: write # for AWS OIDC login
+      pull-requests: write # to comment the result on the merged PR
     steps:
       - uses: actions/checkout@v4
+
+      # runner.temp isn't available in job-level env, so set OUT here
+      - name: Prepare output directory
+        run: |
+          OUT="$RUNNER_TEMP/apply-output"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
 
       - name: AWS login
         uses: aws-actions/configure-aws-credentials@v4
@@ -33,19 +49,33 @@ jobs:
           aws-region: us-east-1
 
       - name: tofu apply (proxmox)
+        id: proxmox
         working-directory: tofu/proxmox
         env:
           PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
         run: |
           set -o pipefail
-          tofu init -input=false -no-color
+          tofu init -input=false -no-color > /dev/null
           # Never touch the container this job is running on
           tofu apply -input=false -no-color -auto-approve \
             -exclude=proxmox_virtual_environment_container.github_runner \
-            | tee apply.txt
-          {
-            echo '## tofu apply (proxmox)'
-            echo '```'
-            cat apply.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            2>&1 | tee "$OUT/proxmox.txt"
+
+      - name: Comment result on merged PR
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PROXMOX: ${{ steps.proxmox.outcome }}
+        with:
+          script: |
+            const comment = require('./.github/scripts/pr-comment.js');
+            const prNumber = await comment.mergedPrFor({ github, context });
+            if (!prNumber) return core.info('No merged PR for this commit; not commenting');
+            await comment({
+              github, context, prNumber,
+              marker: 'apply-proxmox-output',
+              title: 'Apply: Proxmox',
+              sections: [
+                { name: 'tofu apply (proxmox)', kind: 'tofu', file: `${process.env.OUT}/proxmox.txt`, outcome: process.env.PROXMOX },
+              ],
+            });
