@@ -97,9 +97,10 @@ jobs:
           script: |
             const comment = require('./.github/scripts/pr-comment.js');
             const out = process.env.OUT;
+            const prNumber = context.issue.number;
             await comment({
-              github, context,
-              prNumber: context.issue.number,
+              github, context, prNumber,
+              note: await comment.runnerNote({ github, context, prNumber }),
               marker: 'plan-output',
               title: 'Plan',
               sections: [

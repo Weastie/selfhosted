@@ -74,6 +74,7 @@ jobs:
             if (!prNumber) return core.info('No merged PR for this commit; not commenting');
             await comment({
               github, context, prNumber,
+              note: await comment.runnerNote({ github, context, prNumber }),
               marker: 'apply-ansible-output',
               title: 'Apply: Ansible',
               sections: [
