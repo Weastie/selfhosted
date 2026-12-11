@@ -56,9 +56,12 @@
     url: http://localhost:9000/admin/login
     status_code: 200
   register: listmonk_health
-  until: listmonk_health.status == 200
+  until: listmonk_health.status | default(0) == 200
   retries: 30
   delay: 2
+  # A read-only GET, so do it for real in --check runs too (Ansible skips uri
+  # in check mode otherwise). On PRs it confirms listmonk is up right now.
+  check_mode: false
 # Only after a successful upgrade, so the previous image stays around if the
 # new one fails. Limited to this stack's images: other things run on this
 # host (Immich), and a host-wide prune could delete their images whenever
@@ -75,4 +78,5 @@
   args:
     executable: /bin/bash
   register: listmonk_prune
-  changed_when: "'removed' in listmonk_prune.stdout"
+  # stdout is missing when check mode skips the command
+  changed_when: "'removed' in (listmonk_prune.stdout | default(''))"
