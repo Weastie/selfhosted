@@ -4,7 +4,10 @@
 # Bootstrap: apply this once from your own machine. CI can use it after that.
 
 locals {
-  github_repo = "Weastie/selfhosted"
+  # The repo uses GitHub's immutable OIDC subject format, which includes the
+  # owner and repo IDs so a renamed or recreated repo can't match. See:
+  #   gh api repos/Weastie/selfhosted/actions/oidc/customization/sub
+  github_oidc_sub_prefix = "repo:Weastie@10120941/selfhosted@1346772197"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -34,8 +37,8 @@ data "aws_iam_policy_document" "github_plan_trust" {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${local.github_repo}:pull_request",
-        "repo:${local.github_repo}:ref:refs/heads/main",
+        "${local.github_oidc_sub_prefix}:pull_request",
+        "${local.github_oidc_sub_prefix}:ref:refs/heads/main",
       ]
     }
   }
