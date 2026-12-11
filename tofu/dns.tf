@@ -26,18 +26,9 @@ resource "namecheap_domain_host_record" "github_pages_aaaa" {
   address  = each.key
 }
 
-resource "namecheap_domain_host_record" "github_pages_www_a" {
-  for_each = toset(local.gh_pages_a_records)
+resource "namecheap_domain_host_record" "github_pages_www" {
   domain   = "soulhatch.band"
   hostname = "www"
-  type     = "A"
-  address  = each.key
-}
-
-resource "namecheap_domain_host_record" "github_pages_www_aaaa" {
-  for_each = toset(local.gh_pages_aaaa_records)
-  domain   = "soulhatch.band"
-  hostname = "www"
-  type     = "AAAA"
-  address  = each.key
+  type     = "CNAME"
+  address  = "weastie.github.io"
 }
