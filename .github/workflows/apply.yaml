@@ -1,0 +1,51 @@
+name: Apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tofu/proxmox/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apply-proxmox
+  cancel-in-progress: false
+
+jobs:
+  proxmox:
+    runs-on: [self-hosted, homelab]
+    # The proxmox environment only allows main, and holds the write token.
+    # GitHub won't hand its secrets to a job from any other branch.
+    environment: proxmox
+    permissions:
+      contents: read
+      id-token: write # for AWS OIDC login
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS login
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::087886048731:role/github-actions-proxmox
+          aws-region: us-east-1
+
+      - name: tofu apply (proxmox)
+        working-directory: tofu/proxmox
+        env:
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+        run: |
+          set -o pipefail
+          tofu init -input=false -no-color
+          # Never touch the container this job is running on
+          tofu apply -input=false -no-color -auto-approve \
+            -exclude=proxmox_virtual_environment_container.github_runner \
+            | tee apply.txt
+          {
+            echo '## tofu apply (proxmox)'
+            echo '```'
+            cat apply.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

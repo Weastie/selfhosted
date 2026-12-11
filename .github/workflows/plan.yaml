@@ -42,6 +42,22 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: tofu plan (proxmox)
+        working-directory: tofu/proxmox
+        env:
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN_RO }}
+        run: |
+          set -o pipefail
+          tofu init -input=false -no-color
+          # -lock=false: the plan role is read-only and can't write the lock file
+          tofu plan -input=false -no-color -lock=false | tee plan.txt
+          {
+            echo '## tofu plan (proxmox)'
+            echo '```'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install Ansible collections
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yaml
