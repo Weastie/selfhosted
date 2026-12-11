@@ -19,6 +19,27 @@
       "enabled": false
     },
     {
+      "description": "listmonk is public-facing: merge patch updates (usually fixes, often security) as soon as the plan check passes. Merging deploys it (pre-upgrade pg_dump + health check).",
+      "matchPackageNames": [
+        "listmonk/listmonk"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "listmonk minor updates: also automerged, but only once the release is 3 days old, as a buffer against bad or compromised releases. Majors aren't automerged and still need review.",
+      "matchPackageNames": [
+        "listmonk/listmonk"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "minimumReleaseAge": "3 days",
+      "automerge": true
+    },
+    {
       "description": "Batch GitHub Actions bumps into one PR",
       "matchManagers": [
         "github-actions"
