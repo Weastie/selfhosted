@@ -34,11 +34,12 @@ function detectChanges(kind, text) {
   return { changed: null, summary: '' };
 }
 
-module.exports = async ({ github, context, prNumber, marker, title, sections }) => {
+module.exports = async ({ github, context, prNumber, marker, title, sections, note }) => {
   const { owner, repo } = context.repo;
   const tag = `<!-- ${marker} -->`;
 
   let body = `${tag}\n### ${title}\n\n`;
+  if (note) body += `${note}\n\n`;
   for (const section of sections) {
     const { name, file } = section;
     const outcome = section.outcome || 'skipped'; // steps that never ran report ''
@@ -82,4 +83,42 @@ module.exports.mergedPrFor = async ({ github, context }) => {
     owner, repo, commit_sha: context.sha,
   });
   return data.find((pr) => pr.merged_at)?.number;
+};
+
+// The runner is configured by github-runner.yaml, which CI never applies (it
+// would restart the runner mid-job, and CI has no root on the runner). So
+// when a PR touches that playbook or a role it uses, say so in the comment.
+const RUNNER_PLAYBOOK = 'ansible/github-runner.yaml';
+
+function runnerPaths() {
+  const paths = [RUNNER_PLAYBOOK];
+  // Roles listed under any `roles:` key of the playbook
+  let inRoles = false;
+  for (const line of fs.readFileSync(RUNNER_PLAYBOOK, 'utf8').split('\n')) {
+    if (/^\s*roles:\s*$/.test(line)) { inRoles = true; continue; }
+    const role = line.match(/^\s*-\s*(?:role:\s*)?([\w.-]+)\s*$/);
+    if (inRoles && role) paths.push(`ansible/roles/${role[1]}/`);
+    else if (line.trim() && !line.trim().startsWith('#')) inRoles = false;
+  }
+  return paths;
+}
+
+module.exports.runnerNote = async ({ github, context, prNumber }) => {
+  const { owner, repo } = context.repo;
+  const files = await github.paginate(github.rest.pulls.listFiles, {
+    owner, repo, pull_number: prNumber, per_page: 100,
+  });
+  const paths = runnerPaths();
+  const touched = files
+    .flatMap((f) => [f.filename, f.previous_filename].filter(Boolean))
+    .filter((name) => paths.some((p) => (p.endsWith('/') ? name.startsWith(p) : name === p)));
+  if (!touched.length) return '';
+  const list = [...new Set(touched)].map((f) => `> - \`${f}\``).join('\n');
+  return [
+    '> [!WARNING]',
+    '> **Runner changes, not applied by CI.** After merging, run from your laptop:',
+    '> `cd ansible && ansible-playbook -i hosts github-runner.yaml`',
+    '>',
+    list,
+  ].join('\n');
 };
