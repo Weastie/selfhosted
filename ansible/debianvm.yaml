@@ -9,3 +9,4 @@
         alloy_docker: true
         alloy_scrape_pve: true
     - security_updates
+    - ssh_hardening

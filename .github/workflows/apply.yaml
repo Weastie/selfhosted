@@ -32,7 +32,7 @@ jobs:
       id-token: write # for AWS OIDC login
       pull-requests: write # to comment the result on the merged PR
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # runner.temp isn't available in job-level env, so set OUT here
       - name: Prepare output directory
@@ -43,7 +43,7 @@ jobs:
           echo "OUT=$OUT" >> "$GITHUB_ENV"
 
       - name: AWS login
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: arn:aws:iam::087886048731:role/github-actions-proxmox
           aws-region: us-east-1

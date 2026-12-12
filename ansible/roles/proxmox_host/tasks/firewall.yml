@@ -1,0 +1,21 @@
+---
+# Proxmox firewall: on for the cluster, with rules only for the Caddy container.
+# pve-firewall picks up changes to these files by itself within ~10 seconds.
+# Rollback if Caddy breaks: proxmox_caddy_firewall: false and rerun, or on the
+# host: sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/{{ proxmox_caddy_vmid }}.fw
+- name: Firewall rules
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/etc/pve/firewall/{{ item.dest }}"
+  loop:
+    - { src: cluster.fw, dest: cluster.fw }
+    - { src: caddy.fw, dest: "{{ proxmox_caddy_vmid }}.fw" }
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Check that the rules compile
+  ansible.builtin.command: pve-firewall compile
+  register: proxmox_fw_compile
+  changed_when: false
+  failed_when: proxmox_fw_compile.rc != 0 or 'error' in (proxmox_fw_compile.stderr | lower)
+  check_mode: false

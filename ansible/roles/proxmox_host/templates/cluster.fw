@@ -1,0 +1,10 @@
+# Managed by Ansible (roles/proxmox_host/tasks/firewall.yml)
+#
+# Turns the Proxmox firewall on, so guests with their own rules (only Caddy
+# today, see {{ proxmox_caddy_vmid }}.fw) get filtered. The host itself and the
+# other guests keep accepting everything: their policy here is ACCEPT and they
+# have no rules of their own, so this can't lock you out of the web UI or SSH.
+[OPTIONS]
+enable: 1
+policy_in: ACCEPT
+policy_out: ACCEPT

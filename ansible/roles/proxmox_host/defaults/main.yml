@@ -8,3 +8,12 @@ proxmox_upgrade_time: "05:00 America/New_York"
 # down cleanly and starts it again, so the Debian VM boots its own newest
 # kernel too. Everything is down for a few minutes. Set to "" to disable.
 proxmox_reboot_time: "Sun 05:45 America/New_York"
+
+# Firewall (tasks/firewall.yml). Only the Caddy container is filtered: it is
+# the one machine the internet can reach, so if it were ever taken over it
+# should not be able to reach the rest of the network.
+proxmox_lan: 192.168.0.0/24
+proxmox_lan_dns: 192.168.0.1
+proxmox_caddy_vmid: 101
+# Set to false to switch Caddy's firewall off again (the file stays in place)
+proxmox_caddy_firewall: true

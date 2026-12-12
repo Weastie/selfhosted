@@ -6,6 +6,9 @@
 - name: Proxmox repository
   ansible.builtin.include_tasks: repo.yml
 
+- name: Firewall
+  ansible.builtin.include_tasks: firewall.yml
+
 - name: Install the upgrade and reboot units
   ansible.builtin.copy:
     dest: "/etc/systemd/system/{{ item.name }}"

@@ -4,3 +4,4 @@
     - caddy
     - alloy
     - security_updates
+    - ssh_hardening

@@ -1,0 +1,4 @@
+---
+# "prohibit-password": root may log in with a key only. Proxmox and the two
+# containers are managed as root over SSH, so "no" would lock Ansible out.
+ssh_permit_root_login: prohibit-password
