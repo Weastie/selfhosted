@@ -3,15 +3,40 @@
 # pve-firewall picks up changes to these files by itself within ~10 seconds.
 # Rollback if Caddy breaks: proxmox_caddy_firewall: false and rerun, or on the
 # host: sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/{{ proxmox_caddy_vmid }}.fw
-- name: Firewall rules
+#
+# /etc/pve is Proxmox's cluster filesystem: it refuses the chmod/chown and the
+# rename Ansible's template module does (even with unsafe_writes). So render
+# the files to a normal directory, then copy the contents across with a plain
+# write when they differ.
+- name: Firewall staging directory
+  ansible.builtin.file:
+    path: /root/pve-firewall
+    state: directory
+    mode: '0700'
+
+- name: Render firewall rules
   ansible.builtin.template:
     src: "{{ item.src }}"
-    dest: "/etc/pve/firewall/{{ item.dest }}"
+    dest: "/root/pve-firewall/{{ item.dest }}"
+    mode: '0600'
   loop:
     - { src: cluster.fw, dest: cluster.fw }
     - { src: caddy.fw, dest: "{{ proxmox_caddy_vmid }}.fw" }
   loop_control:
     label: "{{ item.dest }}"
+
+- name: Install firewall rules
+  ansible.builtin.shell: |
+    set -eu
+    if ! cmp -s "/root/pve-firewall/{{ item }}" "/etc/pve/firewall/{{ item }}"; then
+      cat "/root/pve-firewall/{{ item }}" > "/etc/pve/firewall/{{ item }}"
+      echo changed
+    fi
+  loop:
+    - cluster.fw
+    - "{{ proxmox_caddy_vmid }}.fw"
+  register: proxmox_fw_install
+  changed_when: "'changed' in proxmox_fw_install.stdout"
 
 - name: Check that the rules compile
   ansible.builtin.command: pve-firewall compile
