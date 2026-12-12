@@ -18,9 +18,9 @@ services:
       - listmonk-egress
     # In case of a listmonk exploit: run as an unprivileged user, uid 10101
     # (not 10001: Mimir and Loki use that one, and sharing it would give a
-    # container escape their files). The image's entrypoint creates it and chowns /listmonk, then drops to it; that is all
-    # CHOWN/SETUID/SETGID are for), with no other capabilities and no way to
-    # regain privileges. Its "adduser: /home/app" warning at start is harmless.
+    # container escape their files). The image's entrypoint creates that user,
+    # chowns /listmonk and drops to it; that is all CHOWN/SETUID/SETGID are
+    # for. No other capabilities, and no way to regain privileges. Its "adduser: /home/app" warning at start is harmless.
     # Network limits are on the host: see tasks/firewall.yml.
     cap_drop: [ALL]
     cap_add: [CHOWN, SETUID, SETGID]
