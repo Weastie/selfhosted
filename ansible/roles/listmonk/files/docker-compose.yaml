@@ -16,8 +16,9 @@ services:
       - "9000:9000"                                           # To change the externally exposed port, change to: $custom_port:9000
     networks:
       - listmonk-egress
-    # In case of a listmonk exploit: run as an unprivileged user (the image's
-    # entrypoint creates it and chowns /listmonk, then drops to it; that is all
+    # In case of a listmonk exploit: run as an unprivileged user, uid 10101
+    # (not 10001: Mimir and Loki use that one, and sharing it would give a
+    # container escape their files). The image's entrypoint creates it and chowns /listmonk, then drops to it; that is all
     # CHOWN/SETUID/SETGID are for), with no other capabilities and no way to
     # regain privileges. Its "adduser: /home/app" warning at start is harmless.
     # Network limits are on the host: see tasks/firewall.yml.
@@ -44,8 +45,8 @@ services:
       LISTMONK_db__max_idle: 25
       LISTMONK_db__max_lifetime: 300s
       TZ: Etc/UTC
-      PUID: 10001
-      PGID: 10001
+      PUID: 10101
+      PGID: 10101
       LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-}           # If these (optional) are set during the first `docker compose up`, then the Super Admin user is automatically created.
       LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:-}   # Otherwise, the user can be setup on the web app after the first visit to http://localhost:9000
     volumes:
