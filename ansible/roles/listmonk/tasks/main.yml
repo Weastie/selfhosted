@@ -40,6 +40,8 @@
     ls -1t /data/listmonk/dumps/listmonk-*.sql.gz | tail -n +6 | xargs -r rm --
   args:
     executable: /bin/bash
+- name: Network limits
+  ansible.builtin.include_tasks: firewall.yml
 # Like `docker compose up -d`: pulls new images and recreates any container
 # whose image or config (including values from .env) changed.
 - name: Start docker compose
@@ -51,6 +53,14 @@
 # server, each only if the last succeeded, so nothing answers on 9000 unless
 # the migration worked. /api/health needs a login on v6, so use the login
 # page. See README.md in this role for rolling back.
+# The network was renamed (see docker-compose.yaml); drop the old one. Safe:
+# docker refuses to remove a network any container still uses.
+- name: Remove the old listmonk network
+  ansible.builtin.command: docker network rm listmonk_listmonk
+  register: listmonk_old_net
+  changed_when: listmonk_old_net.rc == 0
+  failed_when: false
+  when: not ansible_check_mode
 - name: Wait for listmonk to be healthy
   ansible.builtin.uri:
     url: http://localhost:9000/admin/login
@@ -62,6 +72,8 @@
   # A read-only GET, so do it for real in --check runs too (Ansible skips uri
   # in check mode otherwise). On PRs it confirms listmonk is up right now.
   check_mode: false
+- name: Check the network limits
+  ansible.builtin.include_tasks: firewall-check.yml
 # Only after a successful upgrade, so the previous image stays around if the
 # new one fails. Limited to this stack's images: other things run on this
 # host (Immich), and a host-wide prune could delete their images whenever

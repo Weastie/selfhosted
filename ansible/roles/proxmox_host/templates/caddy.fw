@@ -1,0 +1,37 @@
+# Managed by Ansible (roles/proxmox_host/tasks/firewall.yml)
+#
+# Caddy is the only machine the internet can reach. If it were ever taken
+# over, these rules keep it from reaching anything else on the LAN: Proxmox,
+# SSH on the other machines, Grafana, the router's admin page. It may only
+# talk to listmonk (and Mimir/Loki, where its Alloy sends metrics and logs),
+# the router for DNS, and the internet (apt, certificates, ddclient).
+# Replies to allowed connections are always let through.
+# To switch it off quickly: set "enable: 0" below, or proxmox_caddy_firewall: false.
+[OPTIONS]
+enable: {{ 1 if proxmox_caddy_firewall else 0 }}
+dhcp: 1
+policy_in: DROP
+policy_out: DROP
+
+# Everything except private, shared and link-local ranges. ipset can't hold
+# 0.0.0.0/0, hence the two halves. "!" excludes a range.
+[IPSET internet]
+0.0.0.0/1
+128.0.0.0/1
+!10.0.0.0/8
+!100.64.0.0/10
+!169.254.0.0/16
+!172.16.0.0/12
+!192.168.0.0/16
+
+[RULES]
+IN ACCEPT -p tcp -dport 80,443 # the website, from anywhere
+IN ACCEPT -p udp -dport 443 # HTTP/3
+IN ACCEPT -source {{ proxmox_lan }} -p tcp -dport 22 # SSH: laptop and the runner
+IN ACCEPT -source {{ proxmox_lan }} -p icmp
+OUT ACCEPT -dest {{ groups['debianvm'][0] }} -p tcp -dport 9000 # listmonk
+OUT ACCEPT -dest {{ groups['debianvm'][0] }} -p tcp -dport 9009 # Mimir (Alloy metrics)
+OUT ACCEPT -dest {{ groups['debianvm'][0] }} -p tcp -dport 3100 # Loki (Alloy logs)
+OUT ACCEPT -dest {{ proxmox_lan_dns }} -p udp -dport 53 # DNS
+OUT ACCEPT -dest {{ proxmox_lan_dns }} -p tcp -dport 53 # DNS
+OUT ACCEPT -dest +internet

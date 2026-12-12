@@ -1,3 +1,13 @@
 ---
 # defaults file for listmonk
 listmonk_admin_user: weastie
+
+# Network limits (tasks/firewall.yml). DNS server the containers may use
+# (Docker forwards their lookups to the VM's resolver, from the container).
+listmonk_dns: 192.168.0.1
+# Checked after every deploy: these must stay unreachable from listmonk...
+listmonk_must_block:
+  - "{{ inventory_hostname }} 22"          # this VM's SSH
+  - "{{ groups['proxmox'][0] }} 8006"      # Proxmox web UI
+# ...and this must still work (email goes out through SES).
+listmonk_must_reach: email-smtp.us-east-1.amazonaws.com 465

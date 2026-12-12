@@ -15,7 +15,16 @@ services:
     ports:
       - "9000:9000"                                           # To change the externally exposed port, change to: $custom_port:9000
     networks:
-      - listmonk
+      - listmonk-egress
+    # In case of a listmonk exploit: run as an unprivileged user, uid 10101
+    # (not 10001: Mimir and Loki use that one, and sharing it would give a
+    # container escape their files). The image's entrypoint creates that user,
+    # chowns /listmonk and drops to it; that is all CHOWN/SETUID/SETGID are
+    # for. No other capabilities, and no way to regain privileges. Its "adduser: /home/app" warning at start is harmless.
+    # Network limits are on the host: see tasks/firewall.yml.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
     hostname: listmonk.soulhatch.band                           # Recommend using FQDN for hostname
     depends_on:
       - db
@@ -36,6 +45,8 @@ services:
       LISTMONK_db__max_idle: 25
       LISTMONK_db__max_lifetime: 300s
       TZ: Etc/UTC
+      PUID: 10101
+      PGID: 10101
       LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-}           # If these (optional) are set during the first `docker compose up`, then the Super Admin user is automatically created.
       LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:-}   # Otherwise, the user can be setup on the web app after the first visit to http://localhost:9000
     volumes:
@@ -50,7 +61,8 @@ services:
     ports:
       - "127.0.0.1:5432:5432"                                 # Only bind on the local interface. To connect to Postgres externally, change this to 0.0.0.0
     networks:
-      - listmonk
+      - listmonk-egress
+    security_opt: ["no-new-privileges:true"]
     environment:
       <<: *db-credentials
     healthcheck:
@@ -62,5 +74,10 @@ services:
       - /data/listmonk/db:/var/lib/postgresql/data:rw
 
 networks:
-  listmonk:
+  # A fixed bridge name, so the host firewall can tell this stack's traffic
+  # apart (tasks/firewall.yml). Renamed from "listmonk" because Compose never
+  # changes an existing network's options; a new name makes it recreate.
+  listmonk-egress:
+    driver_opts:
+      com.docker.network.bridge.name: br-listmonk
 

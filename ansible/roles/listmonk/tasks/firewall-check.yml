@@ -1,0 +1,15 @@
+---
+# Prove the limits work, from inside the listmonk container. Skipped in check
+# mode: before the first apply there are no limits yet.
+- name: listmonk must not reach the LAN
+  ansible.builtin.command: docker exec listmonk_app nc -z -w 3 {{ item }}
+  loop: "{{ listmonk_must_block }}"
+  register: listmonk_block_test
+  changed_when: false
+  failed_when: listmonk_block_test.rc == 0
+  when: not ansible_check_mode
+
+- name: listmonk must still reach SES
+  ansible.builtin.command: docker exec listmonk_app nc -z -w 5 {{ listmonk_must_reach }}
+  changed_when: false
+  when: not ansible_check_mode

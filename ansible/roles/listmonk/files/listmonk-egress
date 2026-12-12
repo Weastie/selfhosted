@@ -1,0 +1,48 @@
+#!/bin/sh
+# Managed by Ansible (roles/listmonk/tasks/firewall.yml)
+#
+# Network limits for the listmonk containers (app and Postgres), which sit on
+# their own Docker bridge, br-listmonk. listmonk is reachable from the
+# internet through Caddy, so if it were ever exploited, the attacker should
+# get no further than the internet it already came from. Allowed:
+#   - replies to connections made to listmonk (Caddy -> port 9000)
+#   - app <-> Postgres on the same bridge
+#   - DNS to the router
+#   - the internet (SES on 465 for email; anything else public)
+# Blocked, and logged as "listmonk-blocked:" (journal, so Loki):
+#   - every private address: the LAN, Proxmox, the router, the other
+#     containers on this VM (Grafana, Mimir, Loki)
+#   - this VM itself (SSH, Alloy, anything listening on the host)
+# Safe to rerun: it rebuilds its own chains from scratch.
+set -eu
+BR=br-listmonk
+DNS="$1"
+
+for c in LISTMONK-EGRESS LISTMONK-INPUT LISTMONK-DROP; do
+  iptables -N "$c" 2>/dev/null || true
+  iptables -F "$c"
+done
+
+iptables -A LISTMONK-DROP -m limit --limit 6/min -j LOG --log-prefix "listmonk-blocked: "
+iptables -A LISTMONK-DROP -j DROP
+
+# Traffic leaving the containers for other machines or bridges. Docker sends
+# forwarded traffic through DOCKER-USER first and never touches its rules;
+# creating it here is fine if Docker isn't up yet, it reuses it.
+iptables -N DOCKER-USER 2>/dev/null || true
+iptables -C DOCKER-USER -i "$BR" -j LISTMONK-EGRESS 2>/dev/null ||
+  iptables -I DOCKER-USER -i "$BR" -j LISTMONK-EGRESS
+E="iptables -A LISTMONK-EGRESS"
+$E -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+$E -o "$BR" -j RETURN
+$E -d "$DNS" -p udp --dport 53 -j RETURN
+$E -d "$DNS" -p tcp --dport 53 -j RETURN
+for net in 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16; do
+  $E -d "$net" -j LISTMONK-DROP
+done
+
+# Traffic to this VM itself
+iptables -C INPUT -i "$BR" -j LISTMONK-INPUT 2>/dev/null ||
+  iptables -I INPUT -i "$BR" -j LISTMONK-INPUT
+iptables -A LISTMONK-INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+iptables -A LISTMONK-INPUT -j LISTMONK-DROP

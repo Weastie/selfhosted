@@ -1,0 +1,38 @@
+---
+# SSH: keys only, no passwords. Every machine is already reached with keys
+# (laptop and runner), so this changes nothing for Ansible or CI; it stops
+# password guessing. If you ever lose your key, the Proxmox console (web UI)
+# still takes the password.
+#
+# sshd uses the first value it reads for each setting, and its config.d files
+# are read in name order before the main file, so a "00-" file wins over
+# anything Debian, cloud-init or Proxmox put in later ones.
+- name: SSH keys only
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    mode: '0644'
+    content: |
+      # Managed by Ansible (roles/ssh_hardening)
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin {{ ssh_permit_root_login }}
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+
+- name: Check the effective settings
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: ssh_effective
+  changed_when: false
+  check_mode: false
+  become: true
+  when: not ansible_check_mode
+
+- name: Make sure passwords are really off
+  ansible.builtin.assert:
+    that:
+      - "'passwordauthentication no' in ssh_effective.stdout_lines"
+      - "'kbdinteractiveauthentication no' in ssh_effective.stdout_lines"
+      - "'permitrootlogin ' ~ ssh_permit_root_login | replace('prohibit-password', 'without-password') in ssh_effective.stdout_lines"
+    quiet: true
+  when: not ansible_check_mode

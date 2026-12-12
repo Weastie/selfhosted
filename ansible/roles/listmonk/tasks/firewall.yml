@@ -1,0 +1,41 @@
+---
+# Host firewall for the listmonk containers: see files/listmonk-egress for
+# what is allowed. Runs before Docker at boot, so the containers never start
+# unfiltered.
+- name: Install the listmonk network limits
+  become: true
+  ansible.builtin.copy:
+    src: files/listmonk-egress
+    dest: /usr/local/sbin/listmonk-egress
+    mode: '0755'
+  register: listmonk_fw_script
+
+- name: Apply them at every boot, before Docker
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/listmonk-egress.service
+    mode: '0644'
+    content: |
+      # Managed by Ansible (roles/listmonk/tasks/firewall.yml)
+      [Unit]
+      Description=Network limits for the listmonk containers
+      Before=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/listmonk-egress {{ listmonk_dns }}
+
+      [Install]
+      WantedBy=multi-user.target docker.service
+  register: listmonk_fw_unit
+
+- name: Enable and apply the limits
+  become: true
+  ansible.builtin.systemd_service:
+    name: listmonk-egress
+    daemon_reload: "{{ listmonk_fw_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if (listmonk_fw_script.changed or listmonk_fw_unit.changed) else 'started' }}"
+  # In check mode on a first run the unit doesn't exist yet
+  ignore_errors: "{{ ansible_check_mode }}"
